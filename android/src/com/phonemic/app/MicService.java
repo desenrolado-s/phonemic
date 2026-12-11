@@ -31,7 +31,7 @@ public class MicService extends Service {
     private static volatile MicService instance;
     private static volatile UiObserver observer;
     private static volatile boolean active = false;
-    private static volatile String lastStatus = "Desconectado";
+    private static volatile String lastStatus = "Disconnected";
     private static volatile String lastError = null;
     private static volatile float currentGain = 1.0f;
     private static volatile boolean currentMuted = false;
@@ -91,7 +91,7 @@ public class MicService extends Service {
             boolean tcp = intent.getBooleanExtra(EXTRA_TCP, false);
             boolean dsp = intent.getBooleanExtra(EXTRA_DSP, true);
 
-            Notification notif = buildNotification("Transmitindo para " + host + ":" + port);
+            Notification notif = buildNotification("Streaming to " + host + ":" + port);
             if (Build.VERSION.SDK_INT >= 30) {
                 startForeground(NOTIF_ID, notif, ServiceInfo.FOREGROUND_SERVICE_TYPE_MICROPHONE);
             } else {
@@ -133,7 +133,7 @@ public class MicService extends Service {
         streamer.setGain(currentGain);
         streamer.setMuted(currentMuted);
         active = true;
-        lastStatus = "Conectando...";
+        lastStatus = "Connecting...";
         lastError = null;
         streamer.start();
     }
@@ -145,7 +145,7 @@ public class MicService extends Service {
         }
         active = false;
         currentMuted = false;
-        lastStatus = "Desconectado";
+        lastStatus = "Disconnected";
         releaseWakeLock();
         UiObserver obs = observer;
         if (obs != null) {
@@ -174,7 +174,7 @@ public class MicService extends Service {
         if (Build.VERSION.SDK_INT >= 26) {
             NotificationChannel ch = new NotificationChannel(
                     CHANNEL_ID,
-                    "PhoneMic Transmissão",
+                    "PhoneMic Streaming",
                     NotificationManager.IMPORTANCE_LOW);
             NotificationManager nm = getSystemService(NotificationManager.class);
             if (nm != null) nm.createNotificationChannel(ch);
@@ -191,7 +191,7 @@ public class MicService extends Service {
                 ? new Notification.Builder(this, CHANNEL_ID)
                 : new Notification.Builder(this);
 
-        return b.setContentTitle("PhoneMic Ativo")
+        return b.setContentTitle("PhoneMic Active")
                 .setContentText(text)
                 .setSmallIcon(android.R.drawable.ic_btn_speak_now)
                 .setContentIntent(pi)

@@ -5,7 +5,7 @@ DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 SDK="${ANDROID_SDK_ROOT:-${ANDROID_HOME:-$HOME/Android/Sdk}}"
 
 if [[ ! -d "$SDK/build-tools" ]]; then
-  echo "Erro: Android SDK build-tools não encontrado em $SDK" >&2
+  echo "Error: Android SDK build-tools not found in $SDK" >&2
   exit 1
 fi
 
@@ -26,11 +26,11 @@ else
 fi
 
 if [[ ! -x "$BUILD_TOOLS/aapt2" ]]; then
-  echo "Erro: aapt2 não encontrado em $BUILD_TOOLS" >&2
+  echo "Error: aapt2 not found in $BUILD_TOOLS" >&2
   exit 1
 fi
 if [[ ! -f "$PLATFORM_JAR" ]]; then
-  echo "Erro: android.jar não encontrado em $PLATFORM_JAR" >&2
+  echo "Error: android.jar not found in $PLATFORM_JAR" >&2
   exit 1
 fi
 
@@ -38,10 +38,10 @@ OUT="$DIR/build"
 rm -rf "$OUT"
 mkdir -p "$OUT/compiled" "$OUT/gen" "$OUT/classes" "$OUT/dex"
 
-echo "[1/6] Compilando recursos com aapt2 ($BUILD_TOOLS)..."
+echo "[1/6] Compiling resources with aapt2 ($BUILD_TOOLS)..."
 "$BUILD_TOOLS/aapt2" compile --dir "$DIR/res" -o "$OUT/res.zip"
 
-echo "[2/6] Linkando AndroidManifest + recursos ($PLATFORM_JAR)..."
+echo "[2/6] Linking AndroidManifest + resources ($PLATFORM_JAR)..."
 "$BUILD_TOOLS/aapt2" link \
   -I "$PLATFORM_JAR" \
   --manifest "$DIR/AndroidManifest.xml" \
@@ -49,7 +49,7 @@ echo "[2/6] Linkando AndroidManifest + recursos ($PLATFORM_JAR)..."
   -o "$OUT/unsigned.apk" \
   "$OUT/res.zip"
 
-echo "[3/6] Compilando Java..."
+echo "[3/6] Compiling Java sources..."
 javac \
   --release 11 \
   -classpath "$PLATFORM_JAR" \
@@ -57,14 +57,14 @@ javac \
   "$OUT/gen/com/phonemic/app/R.java" \
   "$DIR"/src/com/phonemic/app/*.java
 
-echo "[4/6] Gerando classes.dex com d8..."
+echo "[4/6] Generating classes.dex with d8..."
 "$BUILD_TOOLS/d8" \
   --lib "$PLATFORM_JAR" \
   --min-api 26 \
   --output "$OUT/dex" \
   $(find "$OUT/classes" -name '*.class')
 
-echo "[5/6] Empacotando e alinhando APK..."
+echo "[5/6] Packaging and aligning APK..."
 (cd "$OUT/dex" && zip -q -j "$OUT/unsigned.apk" classes.dex)
 "$BUILD_TOOLS/zipalign" -f 4 "$OUT/unsigned.apk" "$OUT/aligned.apk"
 
@@ -73,10 +73,10 @@ if [[ ! -f "$KEYSTORE" ]]; then
   keytool -genkeypair -v -keystore "$KEYSTORE" \
     -storepass android -alias androiddebugkey -keypass android \
     -keyalg RSA -keysize 2048 -validity 10000 \
-    -dname "CN=PhoneMic Debug,O=PhoneMic,C=BR" >/dev/null 2>&1
+    -dname "CN=PhoneMic Debug,O=PhoneMic,C=US" >/dev/null 2>&1
 fi
 
-echo "[6/6] Assinando APK..."
+echo "[6/6] Signing APK..."
 "$BUILD_TOOLS/apksigner" sign \
   --ks "$KEYSTORE" \
   --ks-pass pass:android \
@@ -84,4 +84,4 @@ echo "[6/6] Assinando APK..."
   --out "$DIR/phonemic-debug.apk" \
   "$OUT/aligned.apk"
 
-echo "APK gerado com sucesso em: $DIR/phonemic-debug.apk"
+echo "APK built successfully: $DIR/phonemic-debug.apk"

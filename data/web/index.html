@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<html lang="pt-BR">
+<html lang="en">
 <head>
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no" />
@@ -169,7 +169,7 @@
   <div class="wrap">
     <div class="top">
       <div class="brand">PhoneMic</div>
-      <div id="pill" class="pill">Desconectado</div>
+      <div id="pill" class="pill">Disconnected</div>
     </div>
 
     <div class="meter-box">
@@ -180,24 +180,24 @@
       </div>
     </div>
 
-    <button id="toggleBtn" class="btn-main">Conectar Microfone</button>
-    <button id="muteBtn" class="btn-mute" disabled>Mutar</button>
+    <button id="toggleBtn" class="btn-main">Connect Microphone</button>
+    <button id="muteBtn" class="btn-mute" disabled>Mute</button>
 
     <div class="ctrl">
       <div class="ctrl-head">
-        <span>Ganho do Celular</span>
+        <span>Phone Gain</span>
         <span id="gainVal">100%</span>
       </div>
       <input id="gainSlider" type="range" min="0" max="200" value="100" />
     </div>
 
     <div class="toggles">
-      <label class="chk"><input id="nsCheck" type="checkbox" checked /> Reduzir ruído</label>
-      <label class="chk"><input id="ecCheck" type="checkbox" checked /> Cancelar eco</label>
+      <label class="chk"><input id="nsCheck" type="checkbox" checked /> Noise suppression</label>
+      <label class="chk"><input id="ecCheck" type="checkbox" checked /> Echo cancellation</label>
     </div>
 
     <div id="hint" class="hint">
-      Mantenha esta aba aberta durante o uso. Para usar com tela desligada, utilize o app Android nativo.
+      Keep this tab open while streaming. For screen-off background streaming, use the native Android app.
     </div>
   </div>
 

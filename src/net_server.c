@@ -262,13 +262,13 @@ static SSL_CTX *create_ssl_ctx(char *err_buf, size_t err_len) {
     net_get_local_ipv4(lan_ip, sizeof(lan_ip));
 
     if (!ensure_tls_cert(cert_path, key_path, lan_ip)) {
-        if (err_buf) snprintf(err_buf, err_len, "Falha ao gerar certificado TLS local");
+        if (err_buf) snprintf(err_buf, err_len, "Failed to generate local TLS certificate");
         return NULL;
     }
 
     SSL_CTX *ctx = SSL_CTX_new(TLS_server_method());
     if (!ctx) {
-        if (err_buf) snprintf(err_buf, err_len, "Falha ao criar SSL_CTX");
+        if (err_buf) snprintf(err_buf, err_len, "Failed to create SSL_CTX");
         return NULL;
     }
 
@@ -278,7 +278,7 @@ static SSL_CTX *create_ssl_ctx(char *err_buf, size_t err_len) {
         SSL_CTX_use_PrivateKey_file(ctx, key_path, SSL_FILETYPE_PEM) <= 0 ||
         !SSL_CTX_check_private_key(ctx)) {
         SSL_CTX_free(ctx);
-        if (err_buf) snprintf(err_buf, err_len, "Falha ao carregar certificado/chave TLS");
+        if (err_buf) snprintf(err_buf, err_len, "Failed to load TLS certificate/key");
         return NULL;
     }
 
@@ -288,7 +288,7 @@ static SSL_CTX *create_ssl_ctx(char *err_buf, size_t err_len) {
 static int create_tcp_listener(uint16_t port, char *err_buf, size_t err_len) {
     int fd = socket(AF_INET6, SOCK_STREAM, 0);
     if (fd < 0) {
-        if (err_buf) snprintf(err_buf, err_len, "socket(TCP) falhou: %s", strerror(errno));
+        if (err_buf) snprintf(err_buf, err_len, "socket(TCP) failed: %s", strerror(errno));
         return -1;
     }
 
@@ -304,13 +304,13 @@ static int create_tcp_listener(uint16_t port, char *err_buf, size_t err_len) {
     addr.sin6_port = htons(port);
 
     if (bind(fd, (struct sockaddr *)&addr, sizeof(addr)) < 0) {
-        if (err_buf) snprintf(err_buf, err_len, "bind(TCP:%u) falhou: %s", port, strerror(errno));
+        if (err_buf) snprintf(err_buf, err_len, "bind(TCP:%u) failed: %s", port, strerror(errno));
         close(fd);
         return -1;
     }
 
     if (listen(fd, 16) < 0) {
-        if (err_buf) snprintf(err_buf, err_len, "listen(TCP:%u) falhou: %s", port, strerror(errno));
+        if (err_buf) snprintf(err_buf, err_len, "listen(TCP:%u) failed: %s", port, strerror(errno));
         close(fd);
         return -1;
     }
@@ -320,7 +320,7 @@ static int create_tcp_listener(uint16_t port, char *err_buf, size_t err_len) {
 static int create_udp_listener(uint16_t port, char *err_buf, size_t err_len) {
     int fd = socket(AF_INET6, SOCK_DGRAM, 0);
     if (fd < 0) {
-        if (err_buf) snprintf(err_buf, err_len, "socket(UDP) falhou: %s", strerror(errno));
+        if (err_buf) snprintf(err_buf, err_len, "socket(UDP) failed: %s", strerror(errno));
         return -1;
     }
 
@@ -338,7 +338,7 @@ static int create_udp_listener(uint16_t port, char *err_buf, size_t err_len) {
     addr.sin6_port = htons(port);
 
     if (bind(fd, (struct sockaddr *)&addr, sizeof(addr)) < 0) {
-        if (err_buf) snprintf(err_buf, err_len, "bind(UDP:%u) falhou: %s", port, strerror(errno));
+        if (err_buf) snprintf(err_buf, err_len, "bind(UDP:%u) failed: %s", port, strerror(errno));
         close(fd);
         return -1;
     }
@@ -992,7 +992,7 @@ static void *server_thread_fn(void *arg) {
 
             if (id == -1) {
                 uint64_t v;
-                (void)read(srv->wake_fd, &v, sizeof(v));
+                if (read(srv->wake_fd, &v, sizeof(v)) < 0) {}
                 continue;
             }
             if (id == -2) {
@@ -1090,7 +1090,7 @@ bool net_server_start(NetServer *srv,
     pthread_mutex_lock(&srv->stats_lock);
     srv->client_connected = false;
     srv->client_ip[0] = '\0';
-    snprintf(srv->client_proto, sizeof(srv->client_proto), "Aguardando");
+    snprintf(srv->client_proto, sizeof(srv->client_proto), "Waiting");
     srv->bytes_rx = 0;
     srv->packets_rx = 0;
     srv->kbps = 0.0;
@@ -1100,7 +1100,7 @@ bool net_server_start(NetServer *srv,
     if (pthread_create(&srv->thread, NULL, server_thread_fn, srv) != 0) {
         atomic_store_explicit(&srv->running, false, memory_order_release);
         net_server_stop(srv);
-        if (err_buf) snprintf(err_buf, err_len, "Falha ao criar thread de rede");
+        if (err_buf) snprintf(err_buf, err_len, "Failed to create network thread");
         return false;
     }
 
@@ -1113,7 +1113,7 @@ void net_server_stop(NetServer *srv) {
     if (was_running) {
         if (srv->wake_fd >= 0) {
             uint64_t v = 1;
-            (void)write(srv->wake_fd, &v, sizeof(v));
+            if (write(srv->wake_fd, &v, sizeof(v)) < 0) {}
         }
         pthread_join(srv->thread, NULL);
     }

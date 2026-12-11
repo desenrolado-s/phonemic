@@ -1,33 +1,42 @@
 # PhoneMic
 
-Transmissor de microfone do celular para PC Linux (PipeWire) escrito em **C + GTK4 + Blueprint + CSS**, com suporte simultâneo a:
-1. **Web App (HTTPS/WSS + HTTP/WS USB)** embutido no próprio binário.
-2. **App Android Nativo (`android/phonemic-debug.apk`)** com Foreground Service (continua transmitindo com a tela desligada) via **UDP** ou **TCP**.
+A phone-to-PC microphone transmitter for Linux (**PipeWire**) written in **C + GTK4 + Blueprint + CSS**, with system tray support (`StatusNotifierItem`) and two mobile client options:
 
-## Estrutura
+1. **Embedded Web App (HTTPS/WSS + USB HTTP/WS)** served directly by the desktop binary (no mobile install required).
+2. **Native Android App (`android/`)** with a `ForegroundService` (keeps streaming with the screen off) over **UDP** or **TCP**.
 
-- `src/`: Motor de áudio PipeWire (`Audio/Source`), servidor HTTPS/WSS + HTTP/WS + UDP/TCP nativo em C (`OpenSSL`), QR Code (`libqrencode`) e janela GTK4.
-- `data/ui/window.blp` e `data/style.css`: Interface GTK4 declarada em Blueprint + CSS.
-- `data/web/`: Cliente Web (`AudioWorklet` + `WebSocket`) embutido via `GResource`.
-- `android/`: App Android nativo + script offline `android/build.sh`.
+## Architecture
 
-## Compilar e rodar no PC
+- `src/`: PipeWire virtual microphone (`Audio/Source`), OpenSSL HTTPS/WSS + HTTP/WS + native UDP/TCP server, QR code generator (`libqrencode`), StatusNotifierItem tray (`libdbusmenu-glib`), and GTK4 window controller.
+- `data/ui/window.blp` & `data/style.css`: GTK4 interface built with Blueprint + custom CSS.
+- `data/web/`: Embedded `AudioWorklet` + `WebSocket` browser client compiled into `GResource`.
+- `android/`: Zero-dependency Java Android app + offline SDK build script (`android/build.sh`).
+- `packaging/linux/build-appimage.sh`: Builds `PhoneMic-linux-x86_64.AppImage` and `.AppImage.zsync`.
+
+## Build & Run (Linux Desktop)
 
 ```bash
 meson setup build
 ninja -C build
+meson test -C build -v
 ./build/phonemic
 ```
 
-Ao iniciar o servidor no app, o dispositivo virtual **`PhoneMic (Virtual Microphone)`** aparece automaticamente no PipeWire / PulseAudio (Discord, OBS, navegador, Meet, etc.).
+To install the `.desktop` entry and icon locally:
 
-## Conectar pelo celular
+```bash
+./install-desktop.sh
+```
 
-- **Sem instalar nada (Navegador / Wi-Fi):** Escaneie o QR Code na janela do PhoneMic ou abra `https://<IP_DO_PC>:8443` e aceite o certificado local autoassinado.
-- **Sem instalar nada (Navegador / USB):** Conecte o cabo USB com Depuração USB ativa, clique em **Túnel USB (ADB)** no app e abra `http://localhost:8080` no Chrome do celular.
-- **App Android Nativo (recomendado para tela desligada):**
+When the server starts, **`PhoneMic (Virtual Microphone)`** appears automatically in PipeWire / PulseAudio (Discord, OBS, browsers, etc.). Closing the window minimizes it to the system tray.
+
+## Connect From Your Phone
+
+- **Browser (Wi-Fi):** Scan the QR code shown in PhoneMic or open `https://<PC_IP>:8443` and accept the local self-signed certificate.
+- **Browser (USB):** Plug in via USB with USB Debugging enabled, click **USB Tunnel (ADB)** in PhoneMic, and open `http://localhost:8080`.
+- **Native Android App (screen-off background streaming):**
   ```bash
   cd android && ./build.sh
   adb install -r phonemic-debug.apk
   ```
-  Use `<IP_DO_PC>:5555` (UDP no Wi-Fi) ou `127.0.0.1:5555` (TCP após clicar em **Túnel USB (ADB)**).
+  Connect to `<PC_IP>:5555` (Wi-Fi UDP) or tap **Use USB Cable (127.0.0.1)** after enabling the ADB tunnel.

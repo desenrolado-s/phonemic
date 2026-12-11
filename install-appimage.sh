@@ -6,7 +6,7 @@ BIN="$DIR/build/phonemic"
 ICON_SRC="$DIR/data/phonemic.svg"
 
 if [[ ! -x "$BIN" ]]; then
-  echo "Compilando phonemic..."
+  echo "Building phonemic..."
   ninja -C "$DIR/build"
 fi
 
@@ -37,9 +37,7 @@ cat > "$DESKTOP_FILE" <<EOF
 Type=Application
 Name=PhoneMic
 GenericName=Phone Microphone Transmitter
-GenericName[pt_BR]=Transmissor de Microfone do Celular
 Comment=Use your phone as a PipeWire microphone over Wi-Fi or USB
-Comment[pt_BR]=Use o celular como microfone no PipeWire via Wi-Fi ou USB
 Exec=$APP_DIR/AppRun
 Icon=$ICON_NAME
 Terminal=false
@@ -52,7 +50,6 @@ Actions=Uninstall;
 
 [Desktop Action Uninstall]
 Name=Uninstall
-Name[pt_BR]=Desinstalar
 Exec=$HOME/.local/bin/appimage-installer --uninstall $DESKTOP_FILE
 EOF
 
@@ -66,9 +63,9 @@ SIZE_KB=$(awk "BEGIN {printf \"%.1f KB\", $SIZE_BYTES / 1024}")
 
 cat > "$META_DIR/manifest.json" <<EOF
 {
-    "appComment": "Use o celular como microfone no PipeWire via Wi-Fi ou USB",
+    "appComment": "Use your phone as a PipeWire microphone over Wi-Fi or USB",
     "appDirectory": "$APP_DIR",
-    "appGenericName": "Transmissor de Microfone",
+    "appGenericName": "Phone Microphone Transmitter",
     "appImageType": 2,
     "appName": "PhoneMic",
     "architecture": "x86_64",
@@ -92,7 +89,7 @@ cat > "$META_DIR/manifest.json" <<EOF
     "sourceFileName": "phonemic",
     "sourceFileSize": "$SIZE_KB",
     "updateAvailable": false,
-    "updateInfo": "",
+    "updateInfo": "gh-releases-zsync|desenrolado-s|phonemic|latest|PhoneMic-linux-x86_64.AppImage.zsync",
     "zsyncSha1": ""
 }
 EOF
@@ -100,5 +97,5 @@ EOF
 command -v gtk-update-icon-cache >/dev/null && gtk-update-icon-cache -f -t "$HOME/.local/share/icons/hicolor" >/dev/null 2>&1 || true
 command -v update-desktop-database >/dev/null && update-desktop-database "$APPLICATIONS_DIR" >/dev/null 2>&1 || true
 
-echo "PhoneMic instalado em: $APP_DIR"
-echo "Atalho criado em: $DESKTOP_SYMLINK"
+echo "PhoneMic installed in: $APP_DIR"
+echo "Desktop shortcut created at: $DESKTOP_SYMLINK"

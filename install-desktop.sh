@@ -25,15 +25,13 @@ cat > "$APP_DIR/phonemic.desktop" <<EOF
 Type=Application
 Name=PhoneMic
 GenericName=Phone Microphone Transmitter
-GenericName[pt_BR]=Transmissor de Microfone do Celular
 Comment=Use your phone as a PipeWire microphone over Wi-Fi or USB
-Comment[pt_BR]=Use o celular como microfone no PipeWire via Wi-Fi ou USB
 Exec=$BIN_DIR/phonemic
 Icon=phonemic
 Terminal=false
 Categories=AudioVideo;Audio;Network;
 StartupWMClass=org.phonemic.app
-Keywords=microphone;mic;phone;audio;pipewire;celular;microfone;
+Keywords=microphone;mic;phone;audio;pipewire;
 EOF
 
 chmod 644 "$APP_DIR/phonemic.desktop"
@@ -41,6 +39,6 @@ chmod 644 "$APP_DIR/phonemic.desktop"
 command -v gtk-update-icon-cache >/dev/null && gtk-update-icon-cache -f -t "$HOME/.local/share/icons/hicolor" >/dev/null 2>&1 || true
 command -v update-desktop-database >/dev/null && update-desktop-database "$APP_DIR" >/dev/null 2>&1 || true
 
-echo "Binário instalado em: $BIN_DIR/phonemic"
-echo "Ícone instalado em: $ICON_DIR/phonemic.svg"
-echo "Atalho .desktop criado em: $APP_DIR/phonemic.desktop"
+echo "Binary installed to: $BIN_DIR/phonemic"
+echo "Icon installed to: $ICON_DIR/phonemic.svg"
+echo "Desktop entry created at: $APP_DIR/phonemic.desktop"

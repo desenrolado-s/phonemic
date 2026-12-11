@@ -63,25 +63,25 @@ function cleanup() {
     ws = null;
   }
   releaseWakeLock();
-  toggleBtn.textContent = 'Conectar Microfone';
+  toggleBtn.textContent = 'Connect Microphone';
   toggleBtn.classList.remove('active');
   muteBtn.disabled = true;
   muted = false;
   muteBtn.classList.remove('muted');
-  muteBtn.textContent = 'Mutar';
+  muteBtn.textContent = 'Mute';
   meterFill.style.width = '0%';
   rttInfo.textContent = '-- ms';
 }
 
 async function startStreaming() {
   if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
-    setPill('Sem HTTPS', 'err');
-    hint.textContent = 'O navegador bloqueou o microfone porque esta página não está em HTTPS ou localhost.';
+    setPill('HTTPS Required', 'err');
+    hint.textContent = 'Browser blocked microphone access because this page is not served over HTTPS or localhost.';
     return;
   }
 
   try {
-    setPill('Conectando...', '');
+    setPill('Connecting...', '');
     stream = await navigator.mediaDevices.getUserMedia({
       audio: {
         channelCount: 1,
@@ -99,8 +99,8 @@ async function startStreaming() {
 
     await new Promise((resolve, reject) => {
       ws.onopen = resolve;
-      ws.onerror = () => reject(new Error('Falha no WebSocket'));
-      setTimeout(() => reject(new Error('Timeout na conexão')), 5000);
+      ws.onerror = () => reject(new Error('WebSocket connection failed'));
+      setTimeout(() => reject(new Error('Connection timeout')), 5000);
     });
 
     ws.onmessage = (ev) => {
@@ -113,7 +113,7 @@ async function startStreaming() {
     ws.onclose = () => {
       if (active) {
         cleanup();
-        setPill('Desconectado', '');
+        setPill('Disconnected', '');
       }
     };
 
@@ -155,21 +155,21 @@ async function startStreaming() {
 
     await requestWakeLock();
     active = true;
-    setPill('Transmitindo', 'live');
-    toggleBtn.textContent = 'Desconectar';
+    setPill('Streaming', 'live');
+    toggleBtn.textContent = 'Disconnect';
     toggleBtn.classList.add('active');
     muteBtn.disabled = false;
   } catch (err) {
     cleanup();
-    setPill('Erro', 'err');
-    hint.textContent = err.message || 'Erro ao acessar microfone ou servidor.';
+    setPill('Error', 'err');
+    hint.textContent = err.message || 'Failed to access microphone or server.';
   }
 }
 
 toggleBtn.addEventListener('click', () => {
   if (active) {
     cleanup();
-    setPill('Desconectado', '');
+    setPill('Disconnected', '');
   } else {
     startStreaming();
   }
@@ -180,7 +180,7 @@ muteBtn.addEventListener('click', () => {
   muted = !muted;
   workletNode.port.postMessage({ muted });
   muteBtn.classList.toggle('muted', muted);
-  muteBtn.textContent = muted ? 'Mutado (Toque para Ativar)' : 'Mutar';
+  muteBtn.textContent = muted ? 'Muted (Tap to Unmute)' : 'Mute';
 });
 
 gainSlider.addEventListener('input', () => {

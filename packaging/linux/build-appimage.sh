@@ -16,7 +16,7 @@ if [[ ! -x "$BUILD_DIR/phonemic" ]]; then
 fi
 
 if ! command -v appimagetool >/dev/null 2>&1; then
-  echo "Erro: appimagetool não encontrado no PATH." >&2
+  echo "Error: appimagetool not found in PATH." >&2
   exit 1
 fi
 
@@ -80,7 +80,7 @@ ARCH="$ARCH" APPIMAGE_EXTRACT_AND_RUN=1 appimagetool \
   "$OUT_APPIMAGE"
 
 chmod +x "$OUT_APPIMAGE"
-echo "Gerado: $OUT_APPIMAGE"
+echo "Generated: $OUT_APPIMAGE"
 if [[ -f "${OUT_APPIMAGE}.zsync" ]]; then
-  echo "Gerado: ${OUT_APPIMAGE}.zsync"
+  echo "Generated: ${OUT_APPIMAGE}.zsync"
 fi

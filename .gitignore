@@ -8,4 +8,5 @@ dist/
 AppDir/
 android/build/
 android/*.apk
+android/*.idsig
 .DS_Store

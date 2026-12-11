@@ -176,7 +176,7 @@ bool audio_engine_start(AudioEngine *e, char *err_buf, size_t err_len) {
 
     e->loop = pw_thread_loop_new("phonemic-audio", NULL);
     if (!e->loop) {
-        if (err_buf) snprintf(err_buf, err_len, "Falha ao criar pw_thread_loop");
+        if (err_buf) snprintf(err_buf, err_len, "Failed to create pw_thread_loop");
         return false;
     }
 
@@ -204,7 +204,7 @@ bool audio_engine_start(AudioEngine *e, char *err_buf, size_t err_len) {
         pw_thread_loop_unlock(e->loop);
         pw_thread_loop_destroy(e->loop);
         e->loop = NULL;
-        if (err_buf) snprintf(err_buf, err_len, "PipeWire indisponível ou falhou ao criar stream");
+        if (err_buf) snprintf(err_buf, err_len, "PipeWire unavailable or failed to create stream");
         return false;
     }
 
@@ -234,7 +234,7 @@ bool audio_engine_start(AudioEngine *e, char *err_buf, size_t err_len) {
         pw_thread_loop_unlock(e->loop);
         pw_thread_loop_destroy(e->loop);
         e->loop = NULL;
-        if (err_buf) snprintf(err_buf, err_len, "Erro ao conectar stream no PipeWire (%d)", res);
+        if (err_buf) snprintf(err_buf, err_len, "Failed to connect PipeWire stream (%d)", res);
         return false;
     }
 
@@ -247,7 +247,7 @@ bool audio_engine_start(AudioEngine *e, char *err_buf, size_t err_len) {
         pw_thread_loop_unlock(e->loop);
         pw_thread_loop_destroy(e->loop);
         e->loop = NULL;
-        if (err_buf) snprintf(err_buf, err_len, "Falha ao iniciar thread do PipeWire");
+        if (err_buf) snprintf(err_buf, err_len, "Failed to start PipeWire thread");
         return false;
     }
 

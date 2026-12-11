@@ -59,11 +59,11 @@ static void set_status_pill(AppState *st, const char *text, const char *css_clas
 
 static void update_power_button_ui(AppState *st, bool active) {
     if (active) {
-        gtk_button_set_label(st->power_btn, "Parar Servidor");
+        gtk_button_set_label(st->power_btn, "Stop Server");
         gtk_widget_remove_css_class(GTK_WIDGET(st->power_btn), "btn-start");
         gtk_widget_add_css_class(GTK_WIDGET(st->power_btn), "btn-stop");
     } else {
-        gtk_button_set_label(st->power_btn, "Iniciar Servidor");
+        gtk_button_set_label(st->power_btn, "Start Server");
         gtk_widget_remove_css_class(GTK_WIDGET(st->power_btn), "btn-stop");
         gtk_widget_add_css_class(GTK_WIDGET(st->power_btn), "btn-start");
     }
@@ -119,9 +119,9 @@ static void stop_services(AppState *st) {
     audio_engine_stop(st->audio);
     update_power_button_ui(st, false);
     set_status_pill(st, "Offline", "pill-idle");
-    gtk_label_set_text(st->client_label, "Nenhum conectado");
+    gtk_label_set_text(st->client_label, "None connected");
     gtk_label_set_text(st->telemetry_label, "0 kbps • 0 ms");
-    gtk_label_set_text(st->mic_device_label, "Inativo");
+    gtk_label_set_text(st->mic_device_label, "Inactive");
     gtk_widget_queue_draw(GTK_WIDGET(st->vu_meter));
 }
 
@@ -140,7 +140,7 @@ static void on_copy_url_clicked(GtkButton *btn, gpointer user_data) {
     AppState *st = user_data;
     GdkClipboard *cb = gtk_widget_get_clipboard(GTK_WIDGET(st->window));
     gdk_clipboard_set_text(cb, st->wifi_url);
-    gtk_button_set_label(st->copy_url_btn, "Copiado!");
+    gtk_button_set_label(st->copy_url_btn, "Copied!");
 }
 
 static void on_adb_done(GObject *source, GAsyncResult *res, gpointer user_data) {
@@ -152,14 +152,14 @@ static void on_adb_done(GObject *source, GAsyncResult *res, gpointer user_data) 
 
     if (!g_subprocess_communicate_utf8_finish(proc, res, &stdout_buf, &stderr_buf, &err)) {
         char msg[256];
-        snprintf(msg, sizeof(msg), "ADB indisponível: %s", err ? err->message : "erro");
+        snprintf(msg, sizeof(msg), "ADB unavailable: %s", err ? err->message : "error");
         gtk_label_set_text(st->adb_status_label, msg);
         if (err) g_error_free(err);
     } else if (g_subprocess_get_successful(proc)) {
         gtk_label_set_text(st->adb_status_label,
-                           "Túnel USB ativo! Web: http://localhost:8080 • App: 127.0.0.1:5555");
+                           "USB tunnel active! Web: http://localhost:8080 • App: 127.0.0.1:5555");
     } else {
-        const char *detail = (stderr_buf && stderr_buf[0]) ? g_strstrip(stderr_buf) : "nenhum celular USB";
+        const char *detail = (stderr_buf && stderr_buf[0]) ? g_strstrip(stderr_buf) : "no USB phone detected";
         char msg[256];
         snprintf(msg, sizeof(msg), "ADB: %s", detail);
         gtk_label_set_text(st->adb_status_label, msg);
@@ -174,7 +174,7 @@ static void on_adb_clicked(GtkButton *btn, gpointer user_data) {
     (void)btn;
     AppState *st = user_data;
     gtk_widget_set_sensitive(GTK_WIDGET(st->adb_btn), FALSE);
-    gtk_label_set_text(st->adb_status_label, "Configurando adb reverse (portas 8080 e 5555)...");
+    gtk_label_set_text(st->adb_status_label, "Setting up adb reverse (ports 8080 & 5555)...");
 
     GError *err = NULL;
     const char *argv[] = {
@@ -187,7 +187,7 @@ static void on_adb_clicked(GtkButton *btn, gpointer user_data) {
         G_SUBPROCESS_FLAGS_STDOUT_PIPE | G_SUBPROCESS_FLAGS_STDERR_PIPE,
         &err);
     if (!proc) {
-        gtk_label_set_text(st->adb_status_label, err ? err->message : "Falha ao executar adb");
+        gtk_label_set_text(st->adb_status_label, err ? err->message : "Failed to run adb");
         if (err) g_error_free(err);
         gtk_widget_set_sensitive(GTK_WIDGET(st->adb_btn), TRUE);
         return;
@@ -223,7 +223,7 @@ static void on_mute_toggled(GtkToggleButton *btn, gpointer user_data) {
     AppState *st = user_data;
     bool muted = gtk_toggle_button_get_active(btn);
     audio_engine_set_muted(st->audio, muted);
-    gtk_button_set_label(GTK_BUTTON(btn), muted ? "Microfone Mutado (Clique para Ativar)" : "Mutar Microfone");
+    gtk_button_set_label(GTK_BUTTON(btn), muted ? "Microphone Muted (Click to Unmute)" : "Mute Microphone");
 }
 
 static void draw_vu_meter(GtkDrawingArea *area,
@@ -291,12 +291,12 @@ static void sync_tray(AppState *st, const NetStats *ns) {
     bool muted = audio_engine_is_muted(st->audio);
     char detail[160];
     if (!ns->running) {
-        snprintf(detail, sizeof(detail), "Servidor parado");
+        snprintf(detail, sizeof(detail), "Server stopped");
     } else if (ns->client_connected) {
         snprintf(detail, sizeof(detail), "%s (%s) • %.0f kbps",
                  ns->client_ip, ns->client_proto, ns->kbps);
     } else {
-        snprintf(detail, sizeof(detail), "Aguardando em %s", st->wifi_url);
+        snprintf(detail, sizeof(detail), "Listening at %s", st->wifi_url);
     }
     tray_icon_update_state(st->tray, visible, ns->running, ns->client_connected, muted, detail);
 }
@@ -315,13 +315,13 @@ static gboolean on_ui_tick(gpointer user_data) {
     if (!ns.running) {
         set_status_pill(st, "Offline", "pill-idle");
     } else if (ns.client_connected) {
-        set_status_pill(st, "Transmitindo", "pill-live");
+        set_status_pill(st, "Streaming", "pill-live");
         char client_buf[128];
         snprintf(client_buf, sizeof(client_buf), "%s • %s", ns.client_ip, ns.client_proto);
         gtk_label_set_text(st->client_label, client_buf);
     } else {
-        set_status_pill(st, "Aguardando", "pill-wait");
-        gtk_label_set_text(st->client_label, "Aguardando celular...");
+        set_status_pill(st, "Waiting", "pill-wait");
+        gtk_label_set_text(st->client_label, "Waiting for phone...");
     }
 
     char tel_buf[96];
@@ -332,7 +332,7 @@ static gboolean on_ui_tick(gpointer user_data) {
     if (audio_engine_is_running(st->audio)) {
         gtk_label_set_text(st->mic_device_label, "PhoneMic (Virtual Microphone)");
     } else {
-        gtk_label_set_text(st->mic_device_label, "Inativo");
+        gtk_label_set_text(st->mic_device_label, "Inactive");
     }
 
     gtk_widget_queue_draw(GTK_WIDGET(st->vu_meter));

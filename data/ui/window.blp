@@ -28,7 +28,7 @@ Gtk.ApplicationWindow main_window {
 
     [end]
     Gtk.Button power_btn {
-      label: "Iniciar Servidor";
+      label: "Start Server";
       styles ["power-btn", "btn-start"]
     }
   }
@@ -54,7 +54,7 @@ Gtk.ApplicationWindow main_window {
         styles ["card"]
 
         Gtk.Label {
-          label: "Conexão do Celular";
+          label: "Phone Connection";
           xalign: 0;
           styles ["card-title"]
         }
@@ -73,7 +73,7 @@ Gtk.ApplicationWindow main_window {
         }
 
         Gtk.Label {
-          label: "1. Web App (Navegador via Wi-Fi / HTTPS)";
+          label: "1. Web App (Wi-Fi Browser / HTTPS)";
           xalign: 0;
           styles ["field-label"]
         }
@@ -92,13 +92,13 @@ Gtk.ApplicationWindow main_window {
           }
 
           Gtk.Button copy_url_btn {
-            label: "Copiar";
+            label: "Copy";
             styles ["subtle-btn"]
           }
         }
 
         Gtk.Label {
-          label: "2. App Android Nativo (Wi-Fi UDP / TCP)";
+          label: "2. Native Android App (Wi-Fi UDP / TCP)";
           xalign: 0;
           styles ["field-label"]
         }
@@ -117,14 +117,14 @@ Gtk.ApplicationWindow main_window {
           spacing: 8;
 
           Gtk.Button adb_btn {
-            label: "Túnel USB (ADB)";
+            label: "USB Tunnel (ADB)";
             hexpand: true;
             styles ["subtle-btn"]
           }
         }
 
         Gtk.Label adb_status_label {
-          label: "USB: conecta em http://localhost:8080 ou 127.0.0.1:5555";
+          label: "USB: connect at http://localhost:8080 or 127.0.0.1:5555";
           xalign: 0;
           wrap: true;
           styles ["hint-label"]
@@ -138,7 +138,7 @@ Gtk.ApplicationWindow main_window {
         styles ["card"]
 
         Gtk.Label {
-          label: "Áudio & Microfone Virtual";
+          label: "Audio & Virtual Microphone";
           xalign: 0;
           styles ["card-title"]
         }
@@ -152,11 +152,11 @@ Gtk.ApplicationWindow main_window {
             orientation: horizontal;
             spacing: 8;
             Gtk.Label {
-              label: "Cliente:";
+              label: "Client:";
               styles ["stat-key"]
             }
             Gtk.Label client_label {
-              label: "Nenhum conectado";
+              label: "None connected";
               hexpand: true;
               xalign: 1;
               styles ["stat-val"]
@@ -167,7 +167,7 @@ Gtk.ApplicationWindow main_window {
             orientation: horizontal;
             spacing: 8;
             Gtk.Label {
-              label: "Taxa / Buffer:";
+              label: "Bitrate / Buffer:";
               styles ["stat-key"]
             }
             Gtk.Label telemetry_label {
@@ -182,11 +182,11 @@ Gtk.ApplicationWindow main_window {
             orientation: horizontal;
             spacing: 8;
             Gtk.Label {
-              label: "Dispositivo Linux:";
+              label: "Linux Device:";
               styles ["stat-key"]
             }
             Gtk.Label mic_device_label {
-              label: "Inativo";
+              label: "Inactive";
               hexpand: true;
               xalign: 1;
               styles ["stat-val"]
@@ -195,7 +195,7 @@ Gtk.ApplicationWindow main_window {
         }
 
         Gtk.Label {
-          label: "Nível de Entrada (48 kHz Mono)";
+          label: "Input Level (48 kHz Mono)";
           xalign: 0;
           styles ["field-label"]
         }
@@ -213,7 +213,7 @@ Gtk.ApplicationWindow main_window {
           Gtk.Box {
             orientation: horizontal;
             Gtk.Label {
-              label: "Ganho";
+              label: "Gain";
               hexpand: true;
               xalign: 0;
               styles ["field-label"]
@@ -245,7 +245,7 @@ Gtk.ApplicationWindow main_window {
           Gtk.Box {
             orientation: horizontal;
             Gtk.Label {
-              label: "Noise Gate (Corte de Ruído)";
+              label: "Noise Gate";
               hexpand: true;
               xalign: 0;
               styles ["field-label"]
@@ -277,7 +277,7 @@ Gtk.ApplicationWindow main_window {
           valign: end;
 
           Gtk.ToggleButton mute_btn {
-            label: "Mutar Microfone";
+            label: "Mute Microphone";
             hexpand: true;
             styles ["mute-btn"]
           }

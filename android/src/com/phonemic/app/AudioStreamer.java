@@ -116,7 +116,7 @@ public class AudioStreamer implements Runnable {
         try {
             recorder = createAudioRecord();
             if (recorder == null) {
-                listener.onStateChanged(false, "Erro", "Não foi possível abrir o microfone");
+                listener.onStateChanged(false, "Error", "Could not open microphone");
                 return;
             }
 
@@ -153,7 +153,7 @@ public class AudioStreamer implements Runnable {
             }
 
             recorder.startRecording();
-            listener.onStateChanged(true, useTcp ? "Transmitindo (TCP)" : "Transmitindo (UDP)", null);
+            listener.onStateChanged(true, useTcp ? "Streaming (TCP)" : "Streaming (UDP)", null);
 
             short[] samples = new short[FRAME_SAMPLES];
             byte[] packet = new byte[(useTcp ? 8 : 12) + FRAME_BYTES];
@@ -263,12 +263,12 @@ public class AudioStreamer implements Runnable {
                 }
             } catch (Exception ignored) {}
 
-            listener.onStateChanged(false, "Desconectado", null);
+            listener.onStateChanged(false, "Disconnected", null);
         } catch (Exception e) {
             if (running) {
-                listener.onStateChanged(false, "Erro", e.getMessage());
+                listener.onStateChanged(false, "Error", e.getMessage());
             } else {
-                listener.onStateChanged(false, "Desconectado", null);
+                listener.onStateChanged(false, "Disconnected", null);
             }
         } finally {
             if (ns != null) try { ns.release(); } catch (Exception ignored) {}

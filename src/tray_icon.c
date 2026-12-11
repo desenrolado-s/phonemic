@@ -217,7 +217,7 @@ static void build_menu(TrayIcon *t) {
     DbusmenuMenuitem *root = dbusmenu_menuitem_new();
 
     t->item_status = dbusmenu_menuitem_new();
-    dbusmenu_menuitem_property_set(t->item_status, DBUSMENU_MENUITEM_PROP_LABEL, "PhoneMic: Iniciando...");
+    dbusmenu_menuitem_property_set(t->item_status, DBUSMENU_MENUITEM_PROP_LABEL, "PhoneMic: Starting...");
     dbusmenu_menuitem_property_set_bool(t->item_status, DBUSMENU_MENUITEM_PROP_ENABLED, FALSE);
     dbusmenu_menuitem_child_append(root, t->item_status);
 
@@ -226,17 +226,17 @@ static void build_menu(TrayIcon *t) {
     dbusmenu_menuitem_child_append(root, sep1);
 
     t->item_show = dbusmenu_menuitem_new();
-    dbusmenu_menuitem_property_set(t->item_show, DBUSMENU_MENUITEM_PROP_LABEL, "Ocultar Janela");
+    dbusmenu_menuitem_property_set(t->item_show, DBUSMENU_MENUITEM_PROP_LABEL, "Hide Window");
     g_signal_connect(t->item_show, DBUSMENU_MENUITEM_SIGNAL_ITEM_ACTIVATED, G_CALLBACK(on_menu_show), t);
     dbusmenu_menuitem_child_append(root, t->item_show);
 
     t->item_server = dbusmenu_menuitem_new();
-    dbusmenu_menuitem_property_set(t->item_server, DBUSMENU_MENUITEM_PROP_LABEL, "Parar Servidor");
+    dbusmenu_menuitem_property_set(t->item_server, DBUSMENU_MENUITEM_PROP_LABEL, "Stop Server");
     g_signal_connect(t->item_server, DBUSMENU_MENUITEM_SIGNAL_ITEM_ACTIVATED, G_CALLBACK(on_menu_server), t);
     dbusmenu_menuitem_child_append(root, t->item_server);
 
     t->item_mute = dbusmenu_menuitem_new();
-    dbusmenu_menuitem_property_set(t->item_mute, DBUSMENU_MENUITEM_PROP_LABEL, "Mutar Microfone");
+    dbusmenu_menuitem_property_set(t->item_mute, DBUSMENU_MENUITEM_PROP_LABEL, "Mute Microphone");
     dbusmenu_menuitem_property_set(t->item_mute, DBUSMENU_MENUITEM_PROP_TOGGLE_TYPE, DBUSMENU_MENUITEM_TOGGLE_CHECK);
     dbusmenu_menuitem_property_set_int(t->item_mute, DBUSMENU_MENUITEM_PROP_TOGGLE_STATE, DBUSMENU_MENUITEM_TOGGLE_STATE_UNCHECKED);
     g_signal_connect(t->item_mute, DBUSMENU_MENUITEM_SIGNAL_ITEM_ACTIVATED, G_CALLBACK(on_menu_mute), t);
@@ -247,7 +247,7 @@ static void build_menu(TrayIcon *t) {
     dbusmenu_menuitem_child_append(root, sep2);
 
     t->item_quit = dbusmenu_menuitem_new();
-    dbusmenu_menuitem_property_set(t->item_quit, DBUSMENU_MENUITEM_PROP_LABEL, "Sair");
+    dbusmenu_menuitem_property_set(t->item_quit, DBUSMENU_MENUITEM_PROP_LABEL, "Quit");
     g_signal_connect(t->item_quit, DBUSMENU_MENUITEM_SIGNAL_ITEM_ACTIVATED, G_CALLBACK(on_menu_quit), t);
     dbusmenu_menuitem_child_append(root, t->item_quit);
 
@@ -270,7 +270,7 @@ static void on_bus_acquired(GDBusConnection *conn, const gchar *name, gpointer u
         NULL,
         &err);
     if (err) {
-        fprintf(stderr, "[tray] Falha ao registrar StatusNotifierItem: %s\n", err->message);
+        fprintf(stderr, "[tray] Failed to register StatusNotifierItem: %s\n", err->message);
         g_error_free(err);
         return;
     }
@@ -284,7 +284,7 @@ TrayIcon *tray_icon_new(const TrayCallbacks *cbs, void *user_data) {
     if (cbs) t->cbs = *cbs;
     t->user_data = user_data;
     t->window_visible = true;
-    snprintf(t->tooltip_body, sizeof(t->tooltip_body), "Microfone virtual PipeWire");
+    snprintf(t->tooltip_body, sizeof(t->tooltip_body), "PipeWire virtual microphone");
 
     GError *err = NULL;
     t->introspection = g_dbus_node_info_new_for_xml(sni_xml, &err);
@@ -360,11 +360,11 @@ void tray_icon_update_state(TrayIcon *t,
     dbusmenu_menuitem_property_set(
         t->item_show,
         DBUSMENU_MENUITEM_PROP_LABEL,
-        window_visible ? "Ocultar Janela" : "Mostrar Janela");
+        window_visible ? "Hide Window" : "Show Window");
     dbusmenu_menuitem_property_set(
         t->item_server,
         DBUSMENU_MENUITEM_PROP_LABEL,
-        server_running ? "Parar Servidor" : "Iniciar Servidor");
+        server_running ? "Stop Server" : "Start Server");
     dbusmenu_menuitem_property_set_int(
         t->item_mute,
         DBUSMENU_MENUITEM_PROP_TOGGLE_STATE,
@@ -374,11 +374,11 @@ void tray_icon_update_state(TrayIcon *t,
     if (!server_running) {
         snprintf(status_lbl, sizeof(status_lbl), "Status: Offline");
     } else if (muted) {
-        snprintf(status_lbl, sizeof(status_lbl), "Status: Mutado");
+        snprintf(status_lbl, sizeof(status_lbl), "Status: Muted");
     } else if (client_connected) {
-        snprintf(status_lbl, sizeof(status_lbl), "Status: Transmitindo");
+        snprintf(status_lbl, sizeof(status_lbl), "Status: Streaming");
     } else {
-        snprintf(status_lbl, sizeof(status_lbl), "Status: Aguardando celular");
+        snprintf(status_lbl, sizeof(status_lbl), "Status: Waiting for phone");
     }
     dbusmenu_menuitem_property_set(t->item_status, DBUSMENU_MENUITEM_PROP_LABEL, status_lbl);
 

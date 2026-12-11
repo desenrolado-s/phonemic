@@ -136,7 +136,7 @@ public class MainActivity extends Activity implements MicService.UiObserver {
             if (checkSelfPermission(Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED) {
                 startMicService();
             } else {
-                infoText.setText("Permissão de microfone negada.");
+                infoText.setText("Microphone permission denied.");
             }
         }
     }
@@ -174,7 +174,7 @@ public class MainActivity extends Activity implements MicService.UiObserver {
     }
 
     private void updateMuteButton(boolean muted) {
-        muteBtn.setText(muted ? "Mutado (Toque para Ativar)" : "Mutar");
+        muteBtn.setText(muted ? "Muted (Tap to Unmute)" : "Mute");
         muteBtn.setBackgroundColor(muted ? Color.parseColor("#7F1D1D") : Color.parseColor("#222733"));
     }
 
@@ -185,20 +185,20 @@ public class MainActivity extends Activity implements MicService.UiObserver {
             if (error != null && !error.isEmpty()) {
                 statusBadge.setBackgroundColor(Color.parseColor("#7F1D1D"));
                 statusBadge.setTextColor(Color.parseColor("#FCA5A5"));
-                infoText.setText("Erro: " + error);
+                infoText.setText("Error: " + error);
             } else if (active) {
                 statusBadge.setBackgroundColor(Color.parseColor("#14532D"));
                 statusBadge.setTextColor(Color.parseColor("#4ADE80"));
-                infoText.setText("Transmitindo em segundo plano. Pode desligar a tela.");
+                infoText.setText("Streaming in background. You can turn off the screen.");
             } else {
                 statusBadge.setBackgroundColor(Color.parseColor("#252A35"));
                 statusBadge.setTextColor(Color.parseColor("#9BA3B4"));
                 levelMeter.setProgress(0);
                 rttLabel.setText("-- ms");
-                infoText.setText("Funciona em segundo plano com a tela desligada (Foreground Service).");
+                infoText.setText("Runs in background with screen off (Foreground Service).");
             }
 
-            connectBtn.setText(active ? "Desconectar" : "Conectar Microfone");
+            connectBtn.setText(active ? "Disconnect" : "Connect Microphone");
             connectBtn.setBackgroundColor(active ? Color.parseColor("#DC2626") : Color.parseColor("#2563EB"));
             muteBtn.setEnabled(active);
             updateMuteButton(MicService.isMuted());
