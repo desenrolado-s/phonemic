@@ -1,0 +1,15 @@
+[Desktop Entry]
+Type=Application
+Name=PhoneMic
+GenericName=Phone Microphone Transmitter
+GenericName[pt_BR]=Transmissor de Microfone do Celular
+Comment=Use your phone as a PipeWire microphone over Wi-Fi or USB
+Comment[pt_BR]=Use o celular como microfone no PipeWire via Wi-Fi ou USB
+Exec=phonemic
+Icon=phonemic
+Terminal=false
+Categories=AudioVideo;Audio;Network;
+StartupWMClass=org.phonemic.app
+Keywords=microphone;mic;phone;audio;pipewire;celular;microfone;
+X-AppImage-Version=0.1.0
+X-AppImage-Arch=x86_64

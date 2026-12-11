@@ -1,0 +1,295 @@
+using Gtk 4.0;
+
+Gtk.ApplicationWindow main_window {
+  title: "PhoneMic";
+  default-width: 820;
+  default-height: 520;
+
+  [titlebar]
+  Gtk.HeaderBar header_bar {
+    show-title-buttons: true;
+
+    [start]
+    Gtk.Box {
+      orientation: horizontal;
+      spacing: 10;
+
+      Gtk.Label {
+        label: "PhoneMic";
+        styles ["app-title"]
+      }
+
+      Gtk.Label status_pill {
+        label: "Offline";
+        valign: center;
+        styles ["status-pill", "pill-idle"]
+      }
+    }
+
+    [end]
+    Gtk.Button power_btn {
+      label: "Iniciar Servidor";
+      styles ["power-btn", "btn-start"]
+    }
+  }
+
+  Gtk.Box root_box {
+    orientation: vertical;
+    spacing: 14;
+    margin-top: 16;
+    margin-bottom: 16;
+    margin-start: 18;
+    margin-end: 18;
+
+    Gtk.Box columns_box {
+      orientation: horizontal;
+      spacing: 16;
+      homogeneous: true;
+      vexpand: true;
+
+      /* Left column: Connection & QR Code */
+      Gtk.Box conn_card {
+        orientation: vertical;
+        spacing: 12;
+        styles ["card"]
+
+        Gtk.Label {
+          label: "Conexão do Celular";
+          xalign: 0;
+          styles ["card-title"]
+        }
+
+        Gtk.Box qr_frame {
+          halign: center;
+          valign: center;
+          styles ["qr-frame"]
+
+          Gtk.Picture qr_picture {
+            width-request: 176;
+            height-request: 176;
+            can-shrink: true;
+            content-fit: contain;
+          }
+        }
+
+        Gtk.Label {
+          label: "1. Web App (Navegador via Wi-Fi / HTTPS)";
+          xalign: 0;
+          styles ["field-label"]
+        }
+
+        Gtk.Box {
+          orientation: horizontal;
+          spacing: 8;
+
+          Gtk.Label wifi_url_label {
+            label: "https://127.0.0.1:8443";
+            hexpand: true;
+            xalign: 0;
+            selectable: true;
+            ellipsize: end;
+            styles ["mono-box"]
+          }
+
+          Gtk.Button copy_url_btn {
+            label: "Copiar";
+            styles ["subtle-btn"]
+          }
+        }
+
+        Gtk.Label {
+          label: "2. App Android Nativo (Wi-Fi UDP / TCP)";
+          xalign: 0;
+          styles ["field-label"]
+        }
+
+        Gtk.Label native_addr_label {
+          label: "127.0.0.1 : 5555";
+          xalign: 0;
+          selectable: true;
+          styles ["mono-box"]
+        }
+
+        Gtk.Separator {}
+
+        Gtk.Box {
+          orientation: horizontal;
+          spacing: 8;
+
+          Gtk.Button adb_btn {
+            label: "Túnel USB (ADB)";
+            hexpand: true;
+            styles ["subtle-btn"]
+          }
+        }
+
+        Gtk.Label adb_status_label {
+          label: "USB: conecta em http://localhost:8080 ou 127.0.0.1:5555";
+          xalign: 0;
+          wrap: true;
+          styles ["hint-label"]
+        }
+      }
+
+      /* Right column: Audio Engine & VU Meter */
+      Gtk.Box audio_card {
+        orientation: vertical;
+        spacing: 12;
+        styles ["card"]
+
+        Gtk.Label {
+          label: "Áudio & Microfone Virtual";
+          xalign: 0;
+          styles ["card-title"]
+        }
+
+        Gtk.Box stats_grid {
+          orientation: vertical;
+          spacing: 6;
+          styles ["sub-panel"]
+
+          Gtk.Box {
+            orientation: horizontal;
+            spacing: 8;
+            Gtk.Label {
+              label: "Cliente:";
+              styles ["stat-key"]
+            }
+            Gtk.Label client_label {
+              label: "Nenhum conectado";
+              hexpand: true;
+              xalign: 1;
+              styles ["stat-val"]
+            }
+          }
+
+          Gtk.Box {
+            orientation: horizontal;
+            spacing: 8;
+            Gtk.Label {
+              label: "Taxa / Buffer:";
+              styles ["stat-key"]
+            }
+            Gtk.Label telemetry_label {
+              label: "0 kbps • 0 ms";
+              hexpand: true;
+              xalign: 1;
+              styles ["stat-val"]
+            }
+          }
+
+          Gtk.Box {
+            orientation: horizontal;
+            spacing: 8;
+            Gtk.Label {
+              label: "Dispositivo Linux:";
+              styles ["stat-key"]
+            }
+            Gtk.Label mic_device_label {
+              label: "Inativo";
+              hexpand: true;
+              xalign: 1;
+              styles ["stat-val"]
+            }
+          }
+        }
+
+        Gtk.Label {
+          label: "Nível de Entrada (48 kHz Mono)";
+          xalign: 0;
+          styles ["field-label"]
+        }
+
+        Gtk.DrawingArea vu_meter {
+          height-request: 34;
+          hexpand: true;
+          styles ["vu-box"]
+        }
+
+        Gtk.Box {
+          orientation: vertical;
+          spacing: 4;
+
+          Gtk.Box {
+            orientation: horizontal;
+            Gtk.Label {
+              label: "Ganho";
+              hexpand: true;
+              xalign: 0;
+              styles ["field-label"]
+            }
+            Gtk.Label gain_value_label {
+              label: "100%";
+              styles ["stat-val"]
+            }
+          }
+
+          Gtk.Scale gain_scale {
+            hexpand: true;
+            draw-value: false;
+            adjustment: Gtk.Adjustment {
+              lower: 0;
+              upper: 250;
+              value: 100;
+              step-increment: 5;
+              page-increment: 25;
+            };
+            styles ["studio-scale"]
+          }
+        }
+
+        Gtk.Box {
+          orientation: vertical;
+          spacing: 4;
+
+          Gtk.Box {
+            orientation: horizontal;
+            Gtk.Label {
+              label: "Noise Gate (Corte de Ruído)";
+              hexpand: true;
+              xalign: 0;
+              styles ["field-label"]
+            }
+            Gtk.Label gate_value_label {
+              label: "Off";
+              styles ["stat-val"]
+            }
+          }
+
+          Gtk.Scale gate_scale {
+            hexpand: true;
+            draw-value: false;
+            adjustment: Gtk.Adjustment {
+              lower: 0;
+              upper: 10;
+              value: 0;
+              step-increment: 0.5;
+              page-increment: 2;
+            };
+            styles ["studio-scale"]
+          }
+        }
+
+        Gtk.Box {
+          orientation: horizontal;
+          spacing: 10;
+          vexpand: true;
+          valign: end;
+
+          Gtk.ToggleButton mute_btn {
+            label: "Mutar Microfone";
+            hexpand: true;
+            styles ["mute-btn"]
+          }
+        }
+      }
+    }
+
+    Gtk.Label error_banner {
+      visible: false;
+      xalign: 0;
+      wrap: true;
+      styles ["error-banner"]
+    }
+  }
+}

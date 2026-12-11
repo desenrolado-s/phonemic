@@ -1,0 +1,206 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no" />
+  <meta name="theme-color" content="#111318" />
+  <title>PhoneMic Web</title>
+  <style>
+    :root {
+      --bg: #111318;
+      --card: #171a22;
+      --border: #262b36;
+      --text: #e6e9ef;
+      --muted: #8b94a7;
+      --blue: #3b82f6;
+      --green: #22c55e;
+      --red: #ef4444;
+      --amber: #f59e0b;
+    }
+    * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+    body {
+      margin: 0;
+      min-height: 100dvh;
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      display: flex;
+      justify-content: center;
+      align-items: center;
+      padding: 16px;
+    }
+    .wrap {
+      width: 100%;
+      max-width: 420px;
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: 18px;
+      padding: 20px;
+      display: flex;
+      flex-direction: column;
+      gap: 16px;
+      box-shadow: 0 18px 45px rgba(0,0,0,0.45);
+    }
+    .top {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+    }
+    .brand {
+      font-size: 20px;
+      font-weight: 800;
+      letter-spacing: 0.2px;
+    }
+    .pill {
+      font-size: 12px;
+      font-weight: 700;
+      padding: 4px 12px;
+      border-radius: 999px;
+      background: #252a35;
+      color: var(--muted);
+    }
+    .pill.live {
+      background: rgba(34, 197, 94, 0.18);
+      color: #4ade80;
+      border: 1px solid rgba(34, 197, 94, 0.4);
+    }
+    .pill.err {
+      background: rgba(239, 68, 68, 0.18);
+      color: #fca5a5;
+      border: 1px solid rgba(239, 68, 68, 0.4);
+    }
+    .meter-box {
+      background: #0d0f14;
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 12px;
+    }
+    .meter-track {
+      height: 16px;
+      background: #1c202a;
+      border-radius: 999px;
+      overflow: hidden;
+    }
+    .meter-fill {
+      height: 100%;
+      width: 0%;
+      background: linear-gradient(90deg, #22c55e 0%, #f59e0b 75%, #ef4444 100%);
+      transition: width 40ms linear;
+    }
+    .meta {
+      display: flex;
+      justify-content: space-between;
+      margin-top: 8px;
+      font-size: 12px;
+      color: var(--muted);
+    }
+    .btn-main {
+      width: 100%;
+      padding: 16px;
+      font-size: 16px;
+      font-weight: 700;
+      border: none;
+      border-radius: 14px;
+      color: #fff;
+      background: linear-gradient(135deg, #3b82f6, #2563eb);
+      cursor: pointer;
+    }
+    .btn-main.active {
+      background: linear-gradient(135deg, #ef4444, #dc2626);
+    }
+    .btn-mute {
+      width: 100%;
+      padding: 12px;
+      font-size: 14px;
+      font-weight: 700;
+      border-radius: 12px;
+      border: 1px solid #313848;
+      background: #222733;
+      color: var(--text);
+      cursor: pointer;
+    }
+    .btn-mute.muted {
+      background: rgba(239, 68, 68, 0.2);
+      border-color: var(--red);
+      color: #fca5a5;
+    }
+    .btn-mute:disabled { opacity: 0.45; }
+    .ctrl {
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+      font-size: 13px;
+    }
+    .ctrl-head {
+      display: flex;
+      justify-content: space-between;
+      color: var(--muted);
+      font-weight: 600;
+    }
+    input[type="range"] {
+      width: 100%;
+      accent-color: var(--blue);
+    }
+    .toggles {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 10px;
+      font-size: 12px;
+      color: var(--muted);
+    }
+    label.chk {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      background: #12151c;
+      border: 1px solid var(--border);
+      padding: 10px;
+      border-radius: 10px;
+    }
+    .hint {
+      font-size: 12px;
+      color: var(--muted);
+      line-height: 1.45;
+      text-align: center;
+    }
+  </style>
+</head>
+<body>
+  <div class="wrap">
+    <div class="top">
+      <div class="brand">PhoneMic</div>
+      <div id="pill" class="pill">Desconectado</div>
+    </div>
+
+    <div class="meter-box">
+      <div class="meter-track"><div id="meterFill" class="meter-fill"></div></div>
+      <div class="meta">
+        <span id="rateInfo">48 kHz PCM</span>
+        <span id="rttInfo">-- ms</span>
+      </div>
+    </div>
+
+    <button id="toggleBtn" class="btn-main">Conectar Microfone</button>
+    <button id="muteBtn" class="btn-mute" disabled>Mutar</button>
+
+    <div class="ctrl">
+      <div class="ctrl-head">
+        <span>Ganho do Celular</span>
+        <span id="gainVal">100%</span>
+      </div>
+      <input id="gainSlider" type="range" min="0" max="200" value="100" />
+    </div>
+
+    <div class="toggles">
+      <label class="chk"><input id="nsCheck" type="checkbox" checked /> Reduzir ruído</label>
+      <label class="chk"><input id="ecCheck" type="checkbox" checked /> Cancelar eco</label>
+    </div>
+
+    <div id="hint" class="hint">
+      Mantenha esta aba aberta durante o uso. Para usar com tela desligada, utilize o app Android nativo.
+    </div>
+  </div>
+
+  <script src="/app.js"></script>
+</body>
+</html>

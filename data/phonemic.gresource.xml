@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<gresources>
+  <gresource prefix="/org/phonemic/app">
+    <file preprocess="xml-stripblanks">ui/window.ui</file>
+    <file>style.css</file>
+    <file>web/index.html</file>
+    <file>web/app.js</file>
+    <file>web/processor.js</file>
+  </gresource>
+</gresources>

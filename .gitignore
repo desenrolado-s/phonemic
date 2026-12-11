@@ -1,0 +1,11 @@
+build/
+builddir/
+dist/
+*.o
+*.so
+*.AppImage
+*.AppImage.zsync
+AppDir/
+android/build/
+android/*.apk
+.DS_Store

@@ -1,0 +1,22 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128" width="128" height="128">
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#171A22"/>
+      <stop offset="100%" stop-color="#0E1015"/>
+    </linearGradient>
+    <linearGradient id="mic" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#60A5FA"/>
+      <stop offset="100%" stop-color="#2563EB"/>
+    </linearGradient>
+  </defs>
+  <rect x="6" y="6" width="116" height="116" rx="28" fill="url(#bg)" stroke="#2B3242" stroke-width="4"/>
+  <!-- Signal arcs -->
+  <path d="M 32 46 A 38 38 0 0 0 32 76" fill="none" stroke="#22C55E" stroke-width="5" stroke-linecap="round" opacity="0.85"/>
+  <path d="M 96 46 A 38 38 0 0 1 96 76" fill="none" stroke="#22C55E" stroke-width="5" stroke-linecap="round" opacity="0.85"/>
+  <!-- Mic capsule -->
+  <rect x="50" y="28" width="28" height="46" rx="14" fill="url(#mic)"/>
+  <!-- Mic cradle -->
+  <path d="M 40 60 A 24 24 0 0 0 88 60" fill="none" stroke="#E6E9EF" stroke-width="5" stroke-linecap="round"/>
+  <line x1="64" y1="84" x2="64" y2="98" stroke="#E6E9EF" stroke-width="5" stroke-linecap="round"/>
+  <line x1="48" y1="98" x2="80" y2="98" stroke="#E6E9EF" stroke-width="5" stroke-linecap="round"/>
+</svg>

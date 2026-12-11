@@ -1,0 +1,47 @@
+name: CI
+
+on:
+  push:
+    branches: [ main, master ]
+  pull_request:
+    branches: [ main, master ]
+
+jobs:
+  linux-desktop:
+    runs-on: ubuntu-24.04
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Install build dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y \
+            meson ninja-build pkg-config gcc \
+            libgtk-4-dev libpipewire-0.3-dev libssl-dev \
+            libqrencode-dev libdbusmenu-glib-dev blueprint-compiler
+
+      - name: Configure & Build
+        run: |
+          meson setup build --buildtype=debugoptimized
+          ninja -C build
+
+      - name: Run tests
+        run: meson test -C build -v
+
+  android-apk:
+    runs-on: ubuntu-24.04
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Build Android APK
+        run: |
+          chmod +x android/build.sh
+          ./android/build.sh
+
+      - name: Upload APK artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: phonemic-android-apk
+          path: android/phonemic-debug.apk
