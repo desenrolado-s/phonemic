@@ -59,7 +59,12 @@ sed "s/^X-AppImage-Version=.*/X-AppImage-Version=${VERSION}/" \
 cp -f "$APPDIR/phonemic.desktop" "$APPDIR/usr/share/applications/phonemic.desktop"
 cp -f "$ROOT_DIR/data/phonemic.svg" "$APPDIR/phonemic.svg"
 cp -f "$ROOT_DIR/data/phonemic.svg" "$APPDIR/usr/share/icons/hicolor/scalable/apps/phonemic.svg"
-ln -sf "phonemic.svg" "$APPDIR/.DirIcon"
+if command -v rsvg-convert >/dev/null 2>&1; then
+  rsvg-convert -w 256 -h 256 "$ROOT_DIR/data/phonemic.svg" -o "$APPDIR/phonemic.png"
+  ln -sf "phonemic.png" "$APPDIR/.DirIcon"
+else
+  ln -sf "phonemic.svg" "$APPDIR/.DirIcon"
+fi
 
 cat > "$APPDIR/AppRun" <<'EOF'
 #!/usr/bin/env bash
@@ -73,11 +78,18 @@ chmod 755 "$APPDIR/AppRun"
 OUT_APPIMAGE="$OUT_DIR/${APP_NAME}-linux-${ARCH}.AppImage"
 rm -f "$OUT_APPIMAGE" "${OUT_APPIMAGE}.zsync"
 
-ARCH="$ARCH" APPIMAGE_EXTRACT_AND_RUN=1 appimagetool \
-  --comp zstd \
-  -u "$UPDATE_INFO" \
-  "$APPDIR" \
-  "$OUT_APPIMAGE"
+(
+  cd "$OUT_DIR"
+  ARCH="$ARCH" APPIMAGE_EXTRACT_AND_RUN=1 appimagetool \
+    --comp zstd \
+    -u "$UPDATE_INFO" \
+    "$APPDIR" \
+    "$OUT_APPIMAGE"
+)
+
+if [[ ! -f "${OUT_APPIMAGE}.zsync" ]] && command -v zsyncmake >/dev/null 2>&1; then
+  (cd "$OUT_DIR" && zsyncmake -u "$(basename "$OUT_APPIMAGE")" "$(basename "$OUT_APPIMAGE")")
+fi
 
 chmod +x "$OUT_APPIMAGE"
 echo "Generated: $OUT_APPIMAGE"

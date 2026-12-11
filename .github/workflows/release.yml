@@ -19,7 +19,7 @@ jobs:
         run: |
           sudo apt-get update
           sudo apt-get install -y \
-            meson ninja-build pkg-config gcc curl file zsync \
+            meson ninja-build pkg-config gcc curl file zsync librsvg2-bin \
             libgtk-4-dev libpipewire-0.3-dev libssl-dev \
             libqrencode-dev libdbusmenu-glib-dev blueprint-compiler
 
