@@ -1,15 +1,43 @@
+#ifndef _WIN32
 #define _GNU_SOURCE
+#endif
 
 #include "net_server.h"
 
+#ifdef _WIN32
+#define WIN32_LEAN_AND_MEAN
+#include <winsock2.h>
+#include <ws2tcpip.h>
+#include <iphlpapi.h>
+#include <windows.h>
+#include <direct.h>
+#include <io.h>
+#include <sys/stat.h>
+#ifndef MSG_NOSIGNAL
+#define MSG_NOSIGNAL 0
+#endif
+typedef SOCKET sock_t;
+#define INVALID_SOCK INVALID_SOCKET
+#define close_sock(s) closesocket(s)
+#else
 #include <arpa/inet.h>
 #include <errno.h>
 #include <fcntl.h>
-#include <gio/gio.h>
 #include <ifaddrs.h>
 #include <net/if.h>
 #include <netinet/in.h>
 #include <netinet/tcp.h>
+#include <poll.h>
+#include <sys/eventfd.h>
+#include <sys/socket.h>
+#include <sys/stat.h>
+#include <unistd.h>
+typedef int sock_t;
+#define INVALID_SOCK (-1)
+#define close_sock(s) close(s)
+#endif
+
+#include <gio/gio.h>
 #include <openssl/err.h>
 #include <openssl/evp.h>
 #include <openssl/pem.h>
@@ -17,17 +45,12 @@
 #include <openssl/ssl.h>
 #include <openssl/x509.h>
 #include <openssl/x509v3.h>
-#include <poll.h>
 #include <pthread.h>
 #include <stdatomic.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
-#include <sys/eventfd.h>
-#include <sys/socket.h>
-#include <sys/stat.h>
 #include <time.h>
-#include <unistd.h>
 
 #define MAX_CLIENTS 16
 #define RX_BUF_CAP  (128 * 1024)
@@ -47,7 +70,7 @@ typedef enum {
 } ConnState;
 
 typedef struct {
-    int fd;
+    sock_t fd;
     ConnKind kind;
     ConnState state;
     SSL *ssl;
@@ -75,16 +98,20 @@ struct NetServer {
 
     pthread_t thread;
     atomic_bool running;
-    int wake_fd;
+    sock_t wake_fd;
+#ifdef _WIN32
+    sock_t wake_tx_fd;
+    struct sockaddr_in wake_addr;
+#endif
 
     uint16_t https_port;
     uint16_t http_port;
     uint16_t native_port;
 
-    int listen_https_fd;
-    int listen_http_fd;
-    int listen_tcp_fd;
-    int udp_fd;
+    sock_t listen_https_fd;
+    sock_t listen_http_fd;
+    sock_t listen_tcp_fd;
+    sock_t udp_fd;
 
     SSL_CTX *ssl_ctx;
     ClientConn *clients[MAX_CLIENTS];
@@ -101,31 +128,86 @@ struct NetServer {
     double kbps;
 };
 
+#ifdef _WIN32
+static INIT_ONCE wsa_init_once = INIT_ONCE_STATIC_INIT;
+
+static BOOL CALLBACK wsa_init_cb(PINIT_ONCE once, PVOID param, PVOID *ctx) {
+    (void)once; (void)param; (void)ctx;
+    WSADATA wsa;
+    WSAStartup(MAKEWORD(2, 2), &wsa);
+    return TRUE;
+}
+
+static void ensure_net_init(void) {
+    InitOnceExecuteOnce(&wsa_init_once, wsa_init_cb, NULL, NULL);
+}
+
+static bool sock_would_block(void) {
+    int err = WSAGetLastError();
+    return err == WSAEWOULDBLOCK || err == WSAEINTR;
+}
+
+static void sock_err_str(char *buf, size_t len) {
+    int err = WSAGetLastError();
+    DWORD n = FormatMessageA(
+        FORMAT_MESSAGE_FROM_SYSTEM | FORMAT_MESSAGE_IGNORE_INSERTS,
+        NULL, (DWORD)err, MAKELANGID(LANG_ENGLISH, SUBLANG_ENGLISH_US),
+        buf, (DWORD)len, NULL);
+    if (n == 0) {
+        snprintf(buf, len, "WSA error %d", err);
+    } else {
+        while (n > 0 && (buf[n - 1] == '\r' || buf[n - 1] == '\n' || buf[n - 1] == ' ')) {
+            buf[--n] = '\0';
+        }
+    }
+}
+#else
+static void ensure_net_init(void) {}
+
+static bool sock_would_block(void) {
+    return errno == EAGAIN || errno == EWOULDBLOCK || errno == EINTR;
+}
+
+static void sock_err_str(char *buf, size_t len) {
+    snprintf(buf, len, "%s", strerror(errno));
+}
+#endif
+
 static uint64_t now_ms(void) {
+#ifdef _WIN32
+    return (uint64_t)GetTickCount64();
+#else
     struct timespec ts;
     clock_gettime(CLOCK_MONOTONIC, &ts);
     return (uint64_t)ts.tv_sec * 1000ULL + (uint64_t)(ts.tv_nsec / 1000000ULL);
+#endif
 }
 
-static void set_nonblocking(int fd) {
+static void set_nonblocking(sock_t fd) {
+#ifdef _WIN32
+    u_long mode = 1;
+    ioctlsocket(fd, FIONBIO, &mode);
+#else
     int flags = fcntl(fd, F_GETFL, 0);
     if (flags >= 0) {
         fcntl(fd, F_SETFL, flags | O_NONBLOCK);
     }
+#endif
 }
 
-static void set_tcp_nodelay(int fd) {
+static void set_tcp_nodelay(sock_t fd) {
     int one = 1;
-    setsockopt(fd, IPPROTO_TCP, TCP_NODELAY, &one, sizeof(one));
+    setsockopt(fd, IPPROTO_TCP, TCP_NODELAY, (const char *)&one, sizeof(one));
 }
 
 bool net_get_local_ipv4(char *out, size_t out_len) {
     if (!out || out_len == 0) return false;
+    ensure_net_init();
     snprintf(out, out_len, "127.0.0.1");
 
     /* Prefer UDP route probe (doesn't send packets, asks kernel for default route IP) */
-    int sock = socket(AF_INET, SOCK_DGRAM, 0);
-    if (sock >= 0) {
+    sock_t sock = socket(AF_INET, SOCK_DGRAM, 0);
+    if (sock != INVALID_SOCK) {
         struct sockaddr_in dst = {0};
         dst.sin_family = AF_INET;
         dst.sin_port = htons(53);
@@ -138,14 +220,60 @@ bool net_get_local_ipv4(char *out, size_t out_len) {
                 if (inet_ntop(AF_INET, &local.sin_addr, buf, sizeof(buf)) &&
                     strcmp(buf, "127.0.0.1") != 0 && strcmp(buf, "0.0.0.0") != 0) {
                     snprintf(out, out_len, "%s", buf);
-                    close(sock);
+                    close_sock(sock);
                     return true;
                 }
             }
         }
-        close(sock);
+        close_sock(sock);
     }
 
+#ifdef _WIN32
+    ULONG buf_len = 16384;
+    IP_ADAPTER_ADDRESSES *addrs = malloc(buf_len);
+    if (!addrs) return false;
+
+    DWORD ret = GetAdaptersAddresses(
+        AF_INET,
+        GAA_FLAG_SKIP_ANYCAST | GAA_FLAG_SKIP_MULTICAST | GAA_FLAG_SKIP_DNS_SERVER,
+        NULL, addrs, &buf_len);
+    if (ret == ERROR_BUFFER_OVERFLOW) {
+        IP_ADAPTER_ADDRESSES *nb = realloc(addrs, buf_len);
+        if (!nb) {
+            free(addrs);
+            return false;
+        }
+        addrs = nb;
+        ret = GetAdaptersAddresses(
+            AF_INET,
+            GAA_FLAG_SKIP_ANYCAST | GAA_FLAG_SKIP_MULTICAST | GAA_FLAG_SKIP_DNS_SERVER,
+            NULL, addrs, &buf_len);
+    }
+
+    bool found = false;
+    if (ret == NO_ERROR) {
+        for (IP_ADAPTER_ADDRESSES *a = addrs; a != NULL; a = a->Next) {
+            if (a->OperStatus != IfOperStatusUp) continue;
+            if (a->IfType == IF_TYPE_SOFTWARE_LOOPBACK) continue;
+            for (IP_ADAPTER_UNICAST_ADDRESS *ua = a->FirstUnicastAddress; ua != NULL; ua = ua->Next) {
+                if (!ua->Address.lpSockaddr || ua->Address.lpSockaddr->sa_family != AF_INET) continue;
+                struct sockaddr_in *sa = (struct sockaddr_in *)ua->Address.lpSockaddr;
+                char buf[INET_ADDRSTRLEN];
+                if (inet_ntop(AF_INET, &sa->sin_addr, buf, sizeof(buf))) {
+                    if (strncmp(buf, "127.", 4) == 0 || strncmp(buf, "169.254.", 8) == 0) continue;
+                    snprintf(out, out_len, "%s", buf);
+                    found = true;
+                    if (strncmp(buf, "192.168.", 8) == 0 || strncmp(buf, "10.", 3) == 0) {
+                        free(addrs);
+                        return true;
+                    }
+                }
+            }
+        }
+    }
+    free(addrs);
+    return found;
+#else
     struct ifaddrs *ifaddr = NULL;
     if (getifaddrs(&ifaddr) != 0) return false;
 
@@ -168,19 +296,35 @@ bool net_get_local_ipv4(char *out, size_t out_len) {
     }
     freeifaddrs(ifaddr);
     return found;
+#endif
 }
 
 static void mkdir_p(const char *path) {
     char tmp[512];
     snprintf(tmp, sizeof(tmp), "%s", path);
-    for (char *p = tmp + 1; *p; p++) {
-        if (*p == '/') {
+    char *start = tmp + 1;
+#ifdef _WIN32
+    if (tmp[0] && tmp[1] == ':' && (tmp[2] == '\\' || tmp[2] == '/')) {
+        start = tmp + 3;
+    }
+#endif
+    for (char *p = start; *p; p++) {
+        if (*p == '/' || *p == '\\') {
+            char orig = *p;
             *p = '\0';
+#ifdef _WIN32
+            _mkdir(tmp);
+#else
             mkdir(tmp, 0700);
-            *p = '/';
+#endif
+            *p = orig;
         }
     }
+#ifdef _WIN32
+    _mkdir(tmp);
+#else
     mkdir(tmp, 0700);
+#endif
 }
 
 static bool ensure_tls_cert(const char *cert_path, const char *key_path, const char *lan_ip) {
@@ -240,7 +384,11 @@ static bool ensure_tls_cert(const char *cert_path, const char *key_path, const c
         }
         if (fk) fclose(fk);
         if (fc) fclose(fc);
+#ifdef _WIN32
+        if (ok) _chmod(key_path, _S_IREAD | _S_IWRITE);
+#else
         if (ok) chmod(key_path, 0600);
+#endif
     }
 
     X509_free(x509);
@@ -285,17 +433,21 @@ static SSL_CTX *create_ssl_ctx(char *err_buf, size_t err_len) {
     return ctx;
 }
 
-static int create_tcp_listener(uint16_t port, char *err_buf, size_t err_len) {
-    int fd = socket(AF_INET6, SOCK_STREAM, 0);
-    if (fd < 0) {
-        if (err_buf) snprintf(err_buf, err_len, "socket(TCP) failed: %s", strerror(errno));
-        return -1;
+static sock_t create_tcp_listener(uint16_t port, char *err_buf, size_t err_len) {
+    sock_t fd = socket(AF_INET6, SOCK_STREAM, 0);
+    if (fd == INVALID_SOCK) {
+        if (err_buf) {
+            char se[128];
+            sock_err_str(se, sizeof(se));
+            snprintf(err_buf, err_len, "socket(TCP) failed: %s", se);
+        }
+        return INVALID_SOCK;
     }
 
     int one = 1;
     int zero = 0;
-    setsockopt(fd, SOL_SOCKET, SO_REUSEADDR, &one, sizeof(one));
-    setsockopt(fd, IPPROTO_IPV6, IPV6_V6ONLY, &zero, sizeof(zero));
+    setsockopt(fd, SOL_SOCKET, SO_REUSEADDR, (const char *)&one, sizeof(one));
+    setsockopt(fd, IPPROTO_IPV6, IPV6_V6ONLY, (const char *)&zero, sizeof(zero));
     set_nonblocking(fd);
 
     struct sockaddr_in6 addr = {0};
@@ -304,32 +456,44 @@ static int create_tcp_listener(uint16_t port, char *err_buf, size_t err_len) {
     addr.sin6_port = htons(port);
 
     if (bind(fd, (struct sockaddr *)&addr, sizeof(addr)) < 0) {
-        if (err_buf) snprintf(err_buf, err_len, "bind(TCP:%u) failed: %s", port, strerror(errno));
-        close(fd);
-        return -1;
+        if (err_buf) {
+            char se[128];
+            sock_err_str(se, sizeof(se));
+            snprintf(err_buf, err_len, "bind(TCP:%u) failed: %s", port, se);
+        }
+        close_sock(fd);
+        return INVALID_SOCK;
     }
 
     if (listen(fd, 16) < 0) {
-        if (err_buf) snprintf(err_buf, err_len, "listen(TCP:%u) failed: %s", port, strerror(errno));
-        close(fd);
-        return -1;
+        if (err_buf) {
+            char se[128];
+            sock_err_str(se, sizeof(se));
+            snprintf(err_buf, err_len, "listen(TCP:%u) failed: %s", port, se);
+        }
+        close_sock(fd);
+        return INVALID_SOCK;
     }
     return fd;
 }
 
-static int create_udp_listener(uint16_t port, char *err_buf, size_t err_len) {
-    int fd = socket(AF_INET6, SOCK_DGRAM, 0);
-    if (fd < 0) {
-        if (err_buf) snprintf(err_buf, err_len, "socket(UDP) failed: %s", strerror(errno));
-        return -1;
+static sock_t create_udp_listener(uint16_t port, char *err_buf, size_t err_len) {
+    sock_t fd = socket(AF_INET6, SOCK_DGRAM, 0);
+    if (fd == INVALID_SOCK) {
+        if (err_buf) {
+            char se[128];
+            sock_err_str(se, sizeof(se));
+            snprintf(err_buf, err_len, "socket(UDP) failed: %s", se);
+        }
+        return INVALID_SOCK;
     }
 
     int one = 1;
     int zero = 0;
     int rcvbuf = 256 * 1024;
-    setsockopt(fd, SOL_SOCKET, SO_REUSEADDR, &one, sizeof(one));
-    setsockopt(fd, IPPROTO_IPV6, IPV6_V6ONLY, &zero, sizeof(zero));
-    setsockopt(fd, SOL_SOCKET, SO_RCVBUF, &rcvbuf, sizeof(rcvbuf));
+    setsockopt(fd, SOL_SOCKET, SO_REUSEADDR, (const char *)&one, sizeof(one));
+    setsockopt(fd, IPPROTO_IPV6, IPV6_V6ONLY, (const char *)&zero, sizeof(zero));
+    setsockopt(fd, SOL_SOCKET, SO_RCVBUF, (const char *)&rcvbuf, sizeof(rcvbuf));
     set_nonblocking(fd);
 
     struct sockaddr_in6 addr = {0};
@@ -338,9 +502,13 @@ static int create_udp_listener(uint16_t port, char *err_buf, size_t err_len) {
     addr.sin6_port = htons(port);
 
     if (bind(fd, (struct sockaddr *)&addr, sizeof(addr)) < 0) {
-        if (err_buf) snprintf(err_buf, err_len, "bind(UDP:%u) failed: %s", port, strerror(errno));
-        close(fd);
-        return -1;
+        if (err_buf) {
+            char se[128];
+            sock_err_str(se, sizeof(se));
+            snprintf(err_buf, err_len, "bind(UDP:%u) failed: %s", port, se);
+        }
+        close_sock(fd);
+        return INVALID_SOCK;
     }
     return fd;
 }
@@ -377,7 +545,7 @@ static void mark_client_disconnected(NetServer *srv) {
     pthread_mutex_unlock(&srv->stats_lock);
 }
 
-static ClientConn *client_new(int fd, ConnKind kind, SSL *ssl, const char *ip) {
+static ClientConn *client_new(sock_t fd, ConnKind kind, SSL *ssl, const char *ip) {
     ClientConn *c = calloc(1, sizeof(ClientConn));
     if (!c) return NULL;
     c->fd = fd;
@@ -405,7 +573,7 @@ static void client_free(ClientConn *c) {
         SSL_shutdown(c->ssl);
         SSL_free(c->ssl);
     }
-    if (c->fd >= 0) close(c->fd);
+    if (c->fd != INVALID_SOCK) close_sock(c->fd);
     free(c->rx);
     free(c->tx);
     free(c->ws_frag);
@@ -745,9 +913,9 @@ static void handle_udp_packets(NetServer *srv) {
     struct sockaddr_storage src;
     for (;;) {
         socklen_t slen = sizeof(src);
-        ssize_t n = recvfrom(srv->udp_fd, buf, sizeof(buf), 0, (struct sockaddr *)&src, &slen);
+        int n = recvfrom(srv->udp_fd, (char *)buf, (int)sizeof(buf), 0, (struct sockaddr *)&src, &slen);
         if (n < 0) {
-            if (errno == EAGAIN || errno == EWOULDBLOCK) break;
+            if (sock_would_block()) break;
             break;
         }
         if (n < 12) continue;
@@ -779,7 +947,7 @@ static void handle_udp_packets(NetServer *srv) {
         } else if (type == 2) {
             /* PING -> echo PONG (type=4) */
             buf[5] = 4;
-            sendto(srv->udp_fd, buf, 12, 0, (struct sockaddr *)&src, slen);
+            sendto(srv->udp_fd, (const char *)buf, 12, 0, (struct sockaddr *)&src, slen);
             record_rx_activity(srv, ip, "Android UDP", 0);
         } else if (type == 3) {
             mark_client_disconnected(srv);
@@ -804,12 +972,12 @@ static void format_peer_ip(const struct sockaddr_storage *ss, char *out, size_t 
     }
 }
 
-static void accept_on(NetServer *srv, int listen_fd, ConnKind kind) {
+static void accept_on(NetServer *srv, sock_t listen_fd, ConnKind kind) {
     for (;;) {
         struct sockaddr_storage ss;
         socklen_t slen = sizeof(ss);
-        int cfd = accept(listen_fd, (struct sockaddr *)&ss, &slen);
-        if (cfd < 0) break;
+        sock_t cfd = accept(listen_fd, (struct sockaddr *)&ss, &slen);
+        if (cfd == INVALID_SOCK) break;
 
         set_nonblocking(cfd);
         set_tcp_nodelay(cfd);
@@ -822,7 +990,7 @@ static void accept_on(NetServer *srv, int listen_fd, ConnKind kind) {
             }
         }
         if (slot < 0) {
-            close(cfd);
+            close_sock(cfd);
             continue;
         }
 
@@ -833,17 +1001,17 @@ static void accept_on(NetServer *srv, int listen_fd, ConnKind kind) {
         if (kind == CONN_HTTP_TLS) {
             ssl = SSL_new(srv->ssl_ctx);
             if (!ssl) {
-                close(cfd);
+                close_sock(cfd);
                 continue;
             }
-            SSL_set_fd(ssl, cfd);
+            SSL_set_fd(ssl, (int)cfd);
             SSL_set_accept_state(ssl);
         }
 
         srv->clients[slot] = client_new(cfd, kind, ssl, ip);
         if (!srv->clients[slot]) {
             if (ssl) SSL_free(ssl);
-            close(cfd);
+            close_sock(cfd);
         }
     }
 }
@@ -872,18 +1040,18 @@ static bool process_client_read(NetServer *srv, ClientConn *c) {
             c->rx_cap = ncap;
         }
 
-        ssize_t n;
+        int n;
         if (c->ssl) {
             n = SSL_read(c->ssl, c->rx + c->rx_len, (int)(c->rx_cap - c->rx_len));
             if (n <= 0) {
-                int err = SSL_get_error(c->ssl, (int)n);
+                int err = SSL_get_error(c->ssl, n);
                 if (err == SSL_ERROR_WANT_READ || err == SSL_ERROR_WANT_WRITE) break;
                 return false;
             }
         } else {
-            n = recv(c->fd, c->rx + c->rx_len, c->rx_cap - c->rx_len, 0);
+            n = recv(c->fd, (char *)(c->rx + c->rx_len), (int)(c->rx_cap - c->rx_len), 0);
             if (n < 0) {
-                if (errno == EAGAIN || errno == EWOULDBLOCK) break;
+                if (sock_would_block()) break;
                 return false;
             }
             if (n == 0) return false;
@@ -908,18 +1076,18 @@ static bool process_client_read(NetServer *srv, ClientConn *c) {
 static bool process_client_write(ClientConn *c) {
     while (c->tx_sent < c->tx_len) {
         size_t rem = c->tx_len - c->tx_sent;
-        ssize_t n;
+        int n;
         if (c->ssl) {
             n = SSL_write(c->ssl, c->tx + c->tx_sent, (int)rem);
             if (n <= 0) {
-                int err = SSL_get_error(c->ssl, (int)n);
+                int err = SSL_get_error(c->ssl, n);
                 if (err == SSL_ERROR_WANT_READ || err == SSL_ERROR_WANT_WRITE) return true;
                 return false;
             }
         } else {
-            n = send(c->fd, c->tx + c->tx_sent, rem, MSG_NOSIGNAL);
+            n = send(c->fd, (const char *)(c->tx + c->tx_sent), (int)rem, MSG_NOSIGNAL);
             if (n < 0) {
-                if (errno == EAGAIN || errno == EWOULDBLOCK) return true;
+                if (sock_would_block()) return true;
                 return false;
             }
         }
@@ -935,28 +1103,37 @@ static void *server_thread_fn(void *arg) {
     NetServer *srv = arg;
 
     while (atomic_load_explicit(&srv->running, memory_order_acquire)) {
+#ifdef _WIN32
+        WSAPOLLFD fds[5 + MAX_CLIENTS];
+#else
         struct pollfd fds[5 + MAX_CLIENTS];
+#endif
         int map_idx[5 + MAX_CLIENTS];
         int nfds = 0;
 
         fds[nfds].fd = srv->wake_fd;
         fds[nfds].events = POLLIN;
+        fds[nfds].revents = 0;
         map_idx[nfds++] = -1;
 
         fds[nfds].fd = srv->listen_https_fd;
         fds[nfds].events = POLLIN;
+        fds[nfds].revents = 0;
         map_idx[nfds++] = -2;
 
         fds[nfds].fd = srv->listen_http_fd;
         fds[nfds].events = POLLIN;
+        fds[nfds].revents = 0;
         map_idx[nfds++] = -3;
 
         fds[nfds].fd = srv->listen_tcp_fd;
         fds[nfds].events = POLLIN;
+        fds[nfds].revents = 0;
         map_idx[nfds++] = -4;
 
         fds[nfds].fd = srv->udp_fd;
         fds[nfds].events = POLLIN;
+        fds[nfds].revents = 0;
         map_idx[nfds++] = -5;
 
         for (int i = 0; i < MAX_CLIENTS; i++) {
@@ -968,14 +1145,23 @@ static void *server_thread_fn(void *arg) {
             }
             fds[nfds].fd = c->fd;
             fds[nfds].events = ev;
+            fds[nfds].revents = 0;
             map_idx[nfds++] = i;
         }
 
+#ifdef _WIN32
+        int ret = WSAPoll(fds, (ULONG)nfds, 500);
+        if (ret < 0) {
+            if (WSAGetLastError() == WSAEINTR) continue;
+            break;
+        }
+#else
         int ret = poll(fds, (nfds_t)nfds, 500);
         if (ret < 0) {
             if (errno == EINTR) continue;
             break;
         }
+#endif
 
         /* Auto-expire idle UDP/streaming status after 3 seconds of silence */
         uint64_t t = now_ms();
@@ -991,8 +1177,13 @@ static void *server_thread_fn(void *arg) {
             int id = map_idx[i];
 
             if (id == -1) {
+#ifdef _WIN32
+                char v[64];
+                while (recv(srv->wake_fd, v, sizeof(v), 0) > 0) {}
+#else
                 uint64_t v;
                 if (read(srv->wake_fd, &v, sizeof(v)) < 0) {}
+#endif
                 continue;
             }
             if (id == -2) {
@@ -1039,14 +1230,18 @@ static void *server_thread_fn(void *arg) {
 }
 
 NetServer *net_server_new(AudioEngine *engine) {
+    ensure_net_init();
     NetServer *srv = calloc(1, sizeof(NetServer));
     if (!srv) return NULL;
     srv->engine = engine;
-    srv->wake_fd = -1;
-    srv->listen_https_fd = -1;
-    srv->listen_http_fd = -1;
-    srv->listen_tcp_fd = -1;
-    srv->udp_fd = -1;
+    srv->wake_fd = INVALID_SOCK;
+#ifdef _WIN32
+    srv->wake_tx_fd = INVALID_SOCK;
+#endif
+    srv->listen_https_fd = INVALID_SOCK;
+    srv->listen_http_fd = INVALID_SOCK;
+    srv->listen_tcp_fd = INVALID_SOCK;
+    srv->udp_fd = INVALID_SOCK;
     pthread_mutex_init(&srv->stats_lock, NULL);
     atomic_init(&srv->running, false);
     return srv;
@@ -1068,6 +1263,7 @@ bool net_server_start(NetServer *srv,
     if (!srv) return false;
     if (atomic_load_explicit(&srv->running, memory_order_acquire)) return true;
 
+    ensure_net_init();
     srv->https_port = https_port;
     srv->http_port = http_port;
     srv->native_port = native_port;
@@ -1075,14 +1271,37 @@ bool net_server_start(NetServer *srv,
     srv->ssl_ctx = create_ssl_ctx(err_buf, err_len);
     if (!srv->ssl_ctx) return false;
 
+#ifdef _WIN32
+    srv->wake_fd = socket(AF_INET, SOCK_DGRAM, 0);
+    srv->wake_tx_fd = socket(AF_INET, SOCK_DGRAM, 0);
+    if (srv->wake_fd != INVALID_SOCK) {
+        struct sockaddr_in wa = {0};
+        wa.sin_family = AF_INET;
+        inet_pton(AF_INET, "127.0.0.1", &wa.sin_addr);
+        wa.sin_port = 0;
+        socklen_t wlen = sizeof(srv->wake_addr);
+        if (bind(srv->wake_fd, (struct sockaddr *)&wa, sizeof(wa)) != 0 ||
+            getsockname(srv->wake_fd, (struct sockaddr *)&srv->wake_addr, &wlen) != 0) {
+            close_sock(srv->wake_fd);
+            srv->wake_fd = INVALID_SOCK;
+        } else {
+            set_nonblocking(srv->wake_fd);
+        }
+    }
+#else
     srv->wake_fd = eventfd(0, EFD_NONBLOCK | EFD_CLOEXEC);
+#endif
     srv->listen_https_fd = create_tcp_listener(https_port, err_buf, err_len);
     srv->listen_http_fd = create_tcp_listener(http_port, err_buf, err_len);
     srv->listen_tcp_fd = create_tcp_listener(native_port, err_buf, err_len);
     srv->udp_fd = create_udp_listener(native_port, err_buf, err_len);
 
-    if (srv->wake_fd < 0 || srv->listen_https_fd < 0 || srv->listen_http_fd < 0 ||
-        srv->listen_tcp_fd < 0 || srv->udp_fd < 0) {
+    if (srv->wake_fd == INVALID_SOCK ||
+#ifdef _WIN32
+        srv->wake_tx_fd == INVALID_SOCK ||
+#endif
+        srv->listen_https_fd == INVALID_SOCK || srv->listen_http_fd == INVALID_SOCK ||
+        srv->listen_tcp_fd == INVALID_SOCK || srv->udp_fd == INVALID_SOCK) {
         net_server_stop(srv);
         return false;
     }
@@ -1111,9 +1330,17 @@ void net_server_stop(NetServer *srv) {
     if (!srv) return;
     bool was_running = atomic_exchange_explicit(&srv->running, false, memory_order_acq_rel);
     if (was_running) {
-        if (srv->wake_fd >= 0) {
+        if (srv->wake_fd != INVALID_SOCK) {
+#ifdef _WIN32
+            if (srv->wake_tx_fd != INVALID_SOCK) {
+                char v = 1;
+                sendto(srv->wake_tx_fd, &v, 1, 0,
+                       (struct sockaddr *)&srv->wake_addr, sizeof(srv->wake_addr));
+            }
+#else
             uint64_t v = 1;
             if (write(srv->wake_fd, &v, sizeof(v)) < 0) {}
+#endif
         }
         pthread_join(srv->thread, NULL);
     }
@@ -1124,11 +1351,14 @@ void net_server_stop(NetServer *srv) {
             srv->clients[i] = NULL;
         }
     }
-    if (srv->wake_fd >= 0) { close(srv->wake_fd); srv->wake_fd = -1; }
-    if (srv->listen_https_fd >= 0) { close(srv->listen_https_fd); srv->listen_https_fd = -1; }
-    if (srv->listen_http_fd >= 0) { close(srv->listen_http_fd); srv->listen_http_fd = -1; }
-    if (srv->listen_tcp_fd >= 0) { close(srv->listen_tcp_fd); srv->listen_tcp_fd = -1; }
-    if (srv->udp_fd >= 0) { close(srv->udp_fd); srv->udp_fd = -1; }
+    if (srv->wake_fd != INVALID_SOCK) { close_sock(srv->wake_fd); srv->wake_fd = INVALID_SOCK; }
+#ifdef _WIN32
+    if (srv->wake_tx_fd != INVALID_SOCK) { close_sock(srv->wake_tx_fd); srv->wake_tx_fd = INVALID_SOCK; }
+#endif
+    if (srv->listen_https_fd != INVALID_SOCK) { close_sock(srv->listen_https_fd); srv->listen_https_fd = INVALID_SOCK; }
+    if (srv->listen_http_fd != INVALID_SOCK) { close_sock(srv->listen_http_fd); srv->listen_http_fd = INVALID_SOCK; }
+    if (srv->listen_tcp_fd != INVALID_SOCK) { close_sock(srv->listen_tcp_fd); srv->listen_tcp_fd = INVALID_SOCK; }
+    if (srv->udp_fd != INVALID_SOCK) { close_sock(srv->udp_fd); srv->udp_fd = INVALID_SOCK; }
     if (srv->ssl_ctx) { SSL_CTX_free(srv->ssl_ctx); srv->ssl_ctx = NULL; }
 
     mark_client_disconnected(srv);

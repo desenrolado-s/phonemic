@@ -1,8 +1,11 @@
 build/
+build-win/
 builddir/
 dist/
 *.o
 *.so
+*.dll
+*.exe
 *.AppImage
 *.AppImage.zsync
 AppDir/

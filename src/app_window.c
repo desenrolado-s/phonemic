@@ -8,6 +8,12 @@
 #include <stdio.h>
 #include <string.h>
 
+#ifdef _WIN32
+#define WIN32_LEAN_AND_MEAN
+#include <windows.h>
+#include <shellapi.h>
+#endif
+
 typedef struct {
     GtkApplication *app;
     GtkApplicationWindow *window;
@@ -29,6 +35,15 @@ typedef struct {
     GtkLabel *gate_value_label;
     GtkToggleButton *mute_btn;
     GtkLabel *error_banner;
+
+    GtkWidget *win_output_box;
+    GtkButton *win_vbcable_btn;
+    GtkButton *win_refresh_dev_btn;
+    GtkDropDown *win_device_dropdown;
+    AudioOutputDevice win_devices[32];
+    size_t win_device_count;
+    bool win_has_placeholder;
+    bool win_updating_dropdown;
 
     AudioEngine *audio;
     NetServer *net;
@@ -177,15 +192,39 @@ static void on_adb_clicked(GtkButton *btn, gpointer user_data) {
     gtk_label_set_text(st->adb_status_label, "Setting up adb reverse (ports 8080 & 5555)...");
 
     GError *err = NULL;
+#ifdef _WIN32
+    char *adb_path = g_find_program_in_path("adb");
+    char fallback_adb[MAX_PATH] = {0};
+    if (!adb_path) {
+        const char *local_app = g_getenv("LOCALAPPDATA");
+        if (local_app) {
+            snprintf(fallback_adb, sizeof(fallback_adb),
+                     "%s\\Android\\Sdk\\platform-tools\\adb.exe", local_app);
+            if (g_file_test(fallback_adb, G_FILE_TEST_EXISTS)) {
+                adb_path = g_strdup(fallback_adb);
+            }
+        }
+    }
+    const char *adb_exe = adb_path ? adb_path : "adb";
+    char *cmd_str = g_strdup_printf(
+        "\"%s\" reverse tcp:8080 tcp:8080 && \"%s\" reverse tcp:5555 tcp:5555",
+        adb_exe, adb_exe);
+    const char *argv[] = { "cmd.exe", "/c", cmd_str, NULL };
+#else
     const char *argv[] = {
         "sh", "-c",
         "adb reverse tcp:8080 tcp:8080 && adb reverse tcp:5555 tcp:5555",
         NULL
     };
+#endif
     GSubprocess *proc = g_subprocess_newv(
         argv,
         G_SUBPROCESS_FLAGS_STDOUT_PIPE | G_SUBPROCESS_FLAGS_STDERR_PIPE,
         &err);
+#ifdef _WIN32
+    g_free(cmd_str);
+    g_free(adb_path);
+#endif
     if (!proc) {
         gtk_label_set_text(st->adb_status_label, err ? err->message : "Failed to run adb");
         if (err) g_error_free(err);
@@ -196,6 +235,95 @@ static void on_adb_clicked(GtkButton *btn, gpointer user_data) {
     g_subprocess_communicate_utf8_async(proc, NULL, NULL, on_adb_done, st);
     g_object_unref(proc);
 }
+
+#ifdef _WIN32
+static void refresh_win_audio_devices(AppState *st) {
+    st->win_updating_dropdown = true;
+    st->win_device_count = audio_engine_list_output_devices(st->win_devices, 32);
+
+    bool has_vc = false;
+    for (size_t i = 0; i < st->win_device_count; i++) {
+        if (st->win_devices[i].is_virtual_cable) {
+            has_vc = true;
+            break;
+        }
+    }
+    st->win_has_placeholder = !has_vc;
+    gtk_widget_set_visible(GTK_WIDGET(st->win_vbcable_btn), !has_vc);
+
+    GtkStringList *model = gtk_string_list_new(NULL);
+    if (st->win_has_placeholder) {
+        gtk_string_list_append(model, "No Virtual Cable detected (Install VB-CABLE)");
+    }
+    for (size_t i = 0; i < st->win_device_count; i++) {
+        if (st->win_devices[i].is_virtual_cable) {
+            char *lbl = g_strdup_printf("[Virtual Cable] %s", st->win_devices[i].name);
+            gtk_string_list_append(model, lbl);
+            g_free(lbl);
+        } else {
+            gtk_string_list_append(model, st->win_devices[i].name);
+        }
+    }
+
+    gtk_drop_down_set_model(st->win_device_dropdown, G_LIST_MODEL(model));
+    g_object_unref(model);
+
+    if (has_vc) {
+        gtk_drop_down_set_selected(st->win_device_dropdown, 0);
+        audio_engine_set_output_device_id(st->audio, st->win_devices[0].id);
+    } else {
+        gtk_drop_down_set_selected(st->win_device_dropdown, 0);
+        audio_engine_set_output_device_id(st->audio, NULL);
+    }
+    st->win_updating_dropdown = false;
+}
+
+static void on_win_device_selected(GObject *obj, GParamSpec *pspec, gpointer user_data) {
+    (void)obj; (void)pspec;
+    AppState *st = user_data;
+    if (st->win_updating_dropdown) return;
+
+    guint idx = gtk_drop_down_get_selected(st->win_device_dropdown);
+    if (idx == GTK_INVALID_LIST_POSITION) return;
+
+    if (st->win_has_placeholder) {
+        if (idx == 0) {
+            audio_engine_set_output_device_id(st->audio, NULL);
+        } else if (idx - 1 < st->win_device_count) {
+            audio_engine_set_output_device_id(st->audio, st->win_devices[idx - 1].id);
+        }
+    } else if (idx < st->win_device_count) {
+        audio_engine_set_output_device_id(st->audio, st->win_devices[idx].id);
+    }
+
+    if (net_server_is_running(st->net)) {
+        audio_engine_stop(st->audio);
+        show_error(st, NULL);
+        char err[256] = {0};
+        if (!audio_engine_start(st->audio, err, sizeof(err))) {
+            show_error(st, err);
+        }
+    }
+}
+
+static void on_win_refresh_clicked(GtkButton *btn, gpointer user_data) {
+    (void)btn;
+    AppState *st = user_data;
+    refresh_win_audio_devices(st);
+    if (net_server_is_running(st->net) && !audio_engine_is_running(st->audio)) {
+        show_error(st, NULL);
+        char err[256] = {0};
+        if (!audio_engine_start(st->audio, err, sizeof(err))) {
+            show_error(st, err);
+        }
+    }
+}
+
+static void on_win_vbcable_clicked(GtkButton *btn, gpointer user_data) {
+    (void)btn; (void)user_data;
+    ShellExecuteW(NULL, L"open", L"https://vb-audio.com/Cable/", NULL, NULL, SW_SHOWNORMAL);
+}
+#endif
 
 static void on_gain_changed(GtkRange *range, gpointer user_data) {
     AppState *st = user_data;
@@ -330,7 +458,7 @@ static gboolean on_ui_tick(gpointer user_data) {
     gtk_label_set_text(st->telemetry_label, tel_buf);
 
     if (audio_engine_is_running(st->audio)) {
-        gtk_label_set_text(st->mic_device_label, "PhoneMic (Virtual Microphone)");
+        gtk_label_set_text(st->mic_device_label, audio_engine_get_active_device_name(st->audio));
     } else {
         gtk_label_set_text(st->mic_device_label, "Inactive");
     }
@@ -413,6 +541,11 @@ static gboolean on_window_close_request(GtkWindow *win, gpointer user_data) {
 }
 
 GtkWindow *phonemic_window_create(GtkApplication *app) {
+    GtkSettings *settings = gtk_settings_get_default();
+    if (settings) {
+        g_object_set(settings, "gtk-application-prefer-dark-theme", TRUE, NULL);
+    }
+
     GtkCssProvider *css = gtk_css_provider_new();
     gtk_css_provider_load_from_resource(css, "/org/phonemic/app/style.css");
     gtk_style_context_add_provider_for_display(
@@ -445,6 +578,10 @@ GtkWindow *phonemic_window_create(GtkApplication *app) {
     st->gate_value_label = GTK_LABEL(gtk_builder_get_object(builder, "gate_value_label"));
     st->mute_btn = GTK_TOGGLE_BUTTON(gtk_builder_get_object(builder, "mute_btn"));
     st->error_banner = GTK_LABEL(gtk_builder_get_object(builder, "error_banner"));
+    st->win_output_box = GTK_WIDGET(gtk_builder_get_object(builder, "win_output_box"));
+    st->win_vbcable_btn = GTK_BUTTON(gtk_builder_get_object(builder, "win_vbcable_btn"));
+    st->win_refresh_dev_btn = GTK_BUTTON(gtk_builder_get_object(builder, "win_refresh_dev_btn"));
+    st->win_device_dropdown = GTK_DROP_DOWN(gtk_builder_get_object(builder, "win_device_dropdown"));
 
     gtk_window_set_application(GTK_WINDOW(st->window), app);
     g_object_unref(builder);
@@ -469,6 +606,14 @@ GtkWindow *phonemic_window_create(GtkApplication *app) {
     g_signal_connect(st->gate_scale, "value-changed", G_CALLBACK(on_gate_changed), st);
     g_signal_connect(st->mute_btn, "toggled", G_CALLBACK(on_mute_toggled), st);
     g_signal_connect(st->window, "close-request", G_CALLBACK(on_window_close_request), st);
+
+#ifdef _WIN32
+    gtk_widget_set_visible(st->win_output_box, TRUE);
+    refresh_win_audio_devices(st);
+    g_signal_connect(st->win_device_dropdown, "notify::selected", G_CALLBACK(on_win_device_selected), st);
+    g_signal_connect(st->win_refresh_dev_btn, "clicked", G_CALLBACK(on_win_refresh_clicked), st);
+    g_signal_connect(st->win_vbcable_btn, "clicked", G_CALLBACK(on_win_vbcable_clicked), st);
+#endif
 
     start_services(st);
     st->timer_id = g_timeout_add(33, on_ui_tick, st);
