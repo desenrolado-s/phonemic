@@ -1,11 +1,235 @@
 #include "tray_icon.h"
 
-#include <gio/gio.h>
-#include <libdbusmenu-glib/menuitem.h>
-#include <libdbusmenu-glib/server.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+
+#ifdef _WIN32
+#define WIN32_LEAN_AND_MEAN
+#ifndef UNICODE
+#define UNICODE
+#endif
+#ifndef _UNICODE
+#define _UNICODE
+#endif
+#include <windows.h>
+#include <shellapi.h>
+
+#define WM_PHONEMIC_TRAY (WM_APP + 1)
+#define IDM_TRAY_SHOW    1001
+#define IDM_TRAY_SERVER  1002
+#define IDM_TRAY_MUTE    1003
+#define IDM_TRAY_QUIT    1004
+
+struct TrayIcon {
+    TrayCallbacks cbs;
+    void *user_data;
+
+    HWND hwnd;
+    NOTIFYICONDATAW nid;
+    HICON icon;
+    bool owns_icon;
+    UINT taskbar_created_msg;
+    bool added;
+
+    bool window_visible;
+    bool server_running;
+    bool client_connected;
+    bool muted;
+    char tooltip_body[160];
+};
+
+static void utf8_to_wide(const char *src, wchar_t *dst, size_t dst_chars) {
+    if (!dst || dst_chars == 0) return;
+    dst[0] = L'\0';
+    if (!src || !src[0]) return;
+    MultiByteToWideChar(CP_UTF8, 0, src, -1, dst, (int)dst_chars);
+    dst[dst_chars - 1] = L'\0';
+}
+
+static void show_tray_menu(TrayIcon *t) {
+    HMENU menu = CreatePopupMenu();
+    if (!menu) return;
+
+    const wchar_t *status_w = L"Status: Offline";
+    if (t->server_running) {
+        if (t->muted) status_w = L"Status: Muted";
+        else if (t->client_connected) status_w = L"Status: Streaming";
+        else status_w = L"Status: Waiting for phone";
+    }
+
+    AppendMenuW(menu, MF_STRING | MF_GRAYED, 0, status_w);
+    AppendMenuW(menu, MF_SEPARATOR, 0, NULL);
+    AppendMenuW(menu, MF_STRING, IDM_TRAY_SHOW,
+                t->window_visible ? L"Hide Window" : L"Show Window");
+    AppendMenuW(menu, MF_STRING, IDM_TRAY_SERVER,
+                t->server_running ? L"Stop Server" : L"Start Server");
+    AppendMenuW(menu, MF_STRING | (t->muted ? MF_CHECKED : MF_UNCHECKED),
+                IDM_TRAY_MUTE, L"Mute Microphone");
+    AppendMenuW(menu, MF_SEPARATOR, 0, NULL);
+    AppendMenuW(menu, MF_STRING, IDM_TRAY_QUIT, L"Quit");
+
+    POINT pt;
+    GetCursorPos(&pt);
+    SetForegroundWindow(t->hwnd);
+    UINT cmd = TrackPopupMenu(
+        menu, TPM_RETURNCMD | TPM_RIGHTBUTTON | TPM_NONOTIFY,
+        pt.x, pt.y, 0, t->hwnd, NULL);
+    PostMessageW(t->hwnd, WM_NULL, 0, 0);
+    DestroyMenu(menu);
+
+    switch (cmd) {
+    case IDM_TRAY_SHOW:
+        if (t->cbs.on_toggle_window) t->cbs.on_toggle_window(t->user_data);
+        break;
+    case IDM_TRAY_SERVER:
+        if (t->cbs.on_toggle_server) t->cbs.on_toggle_server(t->user_data);
+        break;
+    case IDM_TRAY_MUTE:
+        if (t->cbs.on_toggle_mute) t->cbs.on_toggle_mute(t->user_data);
+        break;
+    case IDM_TRAY_QUIT:
+        if (t->cbs.on_quit) t->cbs.on_quit(t->user_data);
+        break;
+    default:
+        break;
+    }
+}
+
+static LRESULT CALLBACK tray_wnd_proc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM lParam) {
+    TrayIcon *t = (TrayIcon *)GetWindowLongPtrW(hwnd, GWLP_USERDATA);
+
+    if (msg == WM_NCCREATE) {
+        CREATESTRUCTW *cs = (CREATESTRUCTW *)lParam;
+        SetWindowLongPtrW(hwnd, GWLP_USERDATA, (LONG_PTR)cs->lpCreateParams);
+        return TRUE;
+    }
+
+    if (t && t->taskbar_created_msg != 0 && msg == t->taskbar_created_msg) {
+        t->added = (Shell_NotifyIconW(NIM_ADD, &t->nid) == TRUE);
+        return 0;
+    }
+
+    if (t && msg == WM_PHONEMIC_TRAY) {
+        if (lParam == WM_LBUTTONUP || lParam == WM_LBUTTONDBLCLK) {
+            if (t->cbs.on_toggle_window) t->cbs.on_toggle_window(t->user_data);
+            return 0;
+        }
+        if (lParam == WM_RBUTTONUP || lParam == WM_CONTEXTMENU) {
+            show_tray_menu(t);
+            return 0;
+        }
+    }
+
+    return DefWindowProcW(hwnd, msg, wParam, lParam);
+}
+
+TrayIcon *tray_icon_new(const TrayCallbacks *cbs, void *user_data) {
+    TrayIcon *t = calloc(1, sizeof(TrayIcon));
+    if (!t) return NULL;
+    if (cbs) t->cbs = *cbs;
+    t->user_data = user_data;
+    t->window_visible = true;
+    snprintf(t->tooltip_body, sizeof(t->tooltip_body), "PhoneMic");
+
+    HINSTANCE hinst = GetModuleHandleW(NULL);
+    const wchar_t *cls_name = L"PhoneMicTrayWindowClass";
+    WNDCLASSEXW wc = {0};
+    if (!GetClassInfoExW(hinst, cls_name, &wc)) {
+        wc.cbSize = sizeof(wc);
+        wc.lpfnWndProc = tray_wnd_proc;
+        wc.hInstance = hinst;
+        wc.lpszClassName = cls_name;
+        RegisterClassExW(&wc);
+    }
+
+    t->hwnd = CreateWindowExW(
+        0, cls_name, L"PhoneMicTray", 0,
+        0, 0, 0, 0, NULL, NULL, hinst, t);
+    if (!t->hwnd) {
+        free(t);
+        return NULL;
+    }
+
+    t->taskbar_created_msg = RegisterWindowMessageW(L"TaskbarCreated");
+
+    t->icon = (HICON)LoadImageW(
+        hinst, MAKEINTRESOURCEW(1), IMAGE_ICON,
+        GetSystemMetrics(SM_CXSMICON), GetSystemMetrics(SM_CYSMICON),
+        LR_DEFAULTCOLOR);
+    if (t->icon) {
+        t->owns_icon = true;
+    } else {
+        t->icon = LoadIconW(NULL, IDI_APPLICATION);
+        t->owns_icon = false;
+    }
+
+    t->nid.cbSize = sizeof(t->nid);
+    t->nid.hWnd = t->hwnd;
+    t->nid.uID = 1;
+    t->nid.uFlags = NIF_MESSAGE | NIF_ICON | NIF_TIP;
+    t->nid.uCallbackMessage = WM_PHONEMIC_TRAY;
+    t->nid.hIcon = t->icon;
+    utf8_to_wide("PhoneMic", t->nid.szTip, sizeof(t->nid.szTip) / sizeof(wchar_t));
+
+    t->added = (Shell_NotifyIconW(NIM_ADD, &t->nid) == TRUE);
+    return t;
+}
+
+void tray_icon_free(TrayIcon *t) {
+    if (!t) return;
+    if (t->added) {
+        Shell_NotifyIconW(NIM_DELETE, &t->nid);
+        t->added = false;
+    }
+    if (t->owns_icon && t->icon) {
+        DestroyIcon(t->icon);
+    }
+    if (t->hwnd) {
+        DestroyWindow(t->hwnd);
+    }
+    free(t);
+}
+
+bool tray_icon_is_available(const TrayIcon *t) {
+    return t && t->added;
+}
+
+void tray_icon_update_state(TrayIcon *t,
+                            bool window_visible,
+                            bool server_running,
+                            bool client_connected,
+                            bool muted,
+                            const char *detail_text) {
+    if (!t) return;
+
+    bool tooltip_changed = (t->client_connected != client_connected) ||
+                           (t->server_running != server_running) ||
+                           (t->muted != muted) ||
+                           (detail_text && strcmp(t->tooltip_body, detail_text) != 0);
+
+    t->window_visible = window_visible;
+    t->server_running = server_running;
+    t->client_connected = client_connected;
+    t->muted = muted;
+    if (detail_text) {
+        snprintf(t->tooltip_body, sizeof(t->tooltip_body), "%s", detail_text);
+    }
+
+    if (t->added && tooltip_changed) {
+        char tip[192];
+        snprintf(tip, sizeof(tip), "PhoneMic - %s", t->tooltip_body);
+        utf8_to_wide(tip, t->nid.szTip, sizeof(t->nid.szTip) / sizeof(wchar_t));
+        t->nid.uFlags = NIF_TIP;
+        Shell_NotifyIconW(NIM_MODIFY, &t->nid);
+    }
+}
+
+#else /* Linux StatusNotifierItem */
+
+#include <gio/gio.h>
+#include <libdbusmenu-glib/menuitem.h>
+#include <libdbusmenu-glib/server.h>
 #include <unistd.h>
 
 #define SNI_OBJ_PATH  "/StatusNotifierItem"
@@ -398,3 +622,5 @@ void tray_icon_update_state(TrayIcon *t,
         }
     }
 }
+
+#endif /* _WIN32 */

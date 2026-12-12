@@ -182,15 +182,50 @@ Gtk.ApplicationWindow main_window {
             orientation: horizontal;
             spacing: 8;
             Gtk.Label {
-              label: "Linux Device:";
+              label: "Virtual Mic:";
               styles ["stat-key"]
             }
             Gtk.Label mic_device_label {
               label: "Inactive";
               hexpand: true;
               xalign: 1;
+              ellipsize: end;
               styles ["stat-val"]
             }
+          }
+        }
+
+        Gtk.Box win_output_box {
+          orientation: vertical;
+          spacing: 6;
+          visible: false;
+
+          Gtk.Box {
+            orientation: horizontal;
+            spacing: 6;
+
+            Gtk.Label {
+              label: "Output Target (Virtual Cable)";
+              hexpand: true;
+              xalign: 0;
+              valign: center;
+              styles ["field-label"]
+            }
+
+            Gtk.Button win_vbcable_btn {
+              label: "Get VB-CABLE";
+              visible: false;
+              styles ["subtle-btn"]
+            }
+
+            Gtk.Button win_refresh_dev_btn {
+              label: "Refresh";
+              styles ["subtle-btn"]
+            }
+          }
+
+          Gtk.DropDown win_device_dropdown {
+            hexpand: true;
           }
         }
 

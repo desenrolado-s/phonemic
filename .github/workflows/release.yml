@@ -9,7 +9,7 @@ permissions:
   contents: write
 
 jobs:
-  build-and-release:
+  build-linux-and-android:
     runs-on: ubuntu-24.04
     steps:
       - name: Checkout
@@ -49,6 +49,66 @@ jobs:
           ./android/build.sh
           TAG="${GITHUB_REF_NAME}"
           cp android/phonemic-debug.apk "dist/PhoneMic-android-${TAG}.apk"
+
+      - name: Upload Linux & Android artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: release-linux-android
+          path: dist/PhoneMic-*
+
+  build-windows:
+    runs-on: windows-latest
+    defaults:
+      run:
+        shell: msys2 {0}
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup MSYS2
+        uses: msys2/setup-msys2@v2
+        with:
+          msystem: UCRT64
+          update: true
+          install: >-
+            mingw-w64-ucrt-x86_64-gcc
+            mingw-w64-ucrt-x86_64-meson
+            mingw-w64-ucrt-x86_64-ninja
+            mingw-w64-ucrt-x86_64-pkgconf
+            mingw-w64-ucrt-x86_64-gtk4
+            mingw-w64-ucrt-x86_64-openssl
+            mingw-w64-ucrt-x86_64-qrencode
+            mingw-w64-ucrt-x86_64-blueprint-compiler
+            mingw-w64-ucrt-x86_64-python
+            mingw-w64-ucrt-x86_64-ntldd
+            zip
+
+      - name: Configure, Build & Test Windows
+        run: |
+          meson setup build-win --buildtype=release
+          ninja -C build-win
+          meson test -C build-win -v
+
+      - name: Package Windows Portable ZIP
+        run: |
+          chmod +x packaging/windows/build-zip.sh
+          BUILD_DIR="$PWD/build-win" ./packaging/windows/build-zip.sh
+
+      - name: Upload Windows artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: release-windows
+          path: dist/PhoneMic-windows-x86_64.zip
+
+  publish-release:
+    needs: [build-linux-and-android, build-windows]
+    runs-on: ubuntu-24.04
+    steps:
+      - name: Download artifacts
+        uses: actions/download-artifact@v4
+        with:
+          path: dist
+          merge-multiple: true
 
       - name: Generate Checksums
         run: |
