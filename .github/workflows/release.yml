@@ -44,11 +44,24 @@ jobs:
           VERSION="${VERSION#v}" ./packaging/linux/build-appimage.sh
 
       - name: Build Android APK
+        env:
+          ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
         run: |
+          if [[ -z "${ANDROID_KEYSTORE_BASE64:-}" ]]; then
+            echo "Error: ANDROID_KEYSTORE_BASE64 secret is required for release builds." >&2
+            exit 1
+          fi
+          KEYSTORE_FILE="${RUNNER_TEMP}/phonemic-release.keystore"
+          trap 'rm -f "$KEYSTORE_FILE"' EXIT
+          printf '%s' "$ANDROID_KEYSTORE_BASE64" | base64 -d > "$KEYSTORE_FILE"
+          export ANDROID_KEYSTORE_PATH="$KEYSTORE_FILE"
           chmod +x android/build.sh
           ./android/build.sh
           TAG="${GITHUB_REF_NAME}"
-          cp android/phonemic-debug.apk "dist/PhoneMic-android-${TAG}.apk"
+          cp android/phonemic.apk "dist/PhoneMic-android-${TAG}.apk"
 
       - name: Generate Checksums
         run: |

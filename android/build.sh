@@ -38,16 +38,25 @@ OUT="$DIR/build"
 rm -rf "$OUT"
 mkdir -p "$OUT/compiled" "$OUT/gen" "$OUT/classes" "$OUT/dex"
 
+APK_OUT="${APK_OUT:-$DIR/phonemic.apk}"
+
 echo "[1/6] Compiling resources with aapt2 ($BUILD_TOOLS)..."
 "$BUILD_TOOLS/aapt2" compile --dir "$DIR/res" -o "$OUT/res.zip"
 
 echo "[2/6] Linking AndroidManifest + resources ($PLATFORM_JAR)..."
-"$BUILD_TOOLS/aapt2" link \
-  -I "$PLATFORM_JAR" \
-  --manifest "$DIR/AndroidManifest.xml" \
-  --java "$OUT/gen" \
-  -o "$OUT/unsigned.apk" \
-  "$OUT/res.zip"
+LINK_ARGS=(
+  -I "$PLATFORM_JAR"
+  --manifest "$DIR/AndroidManifest.xml"
+  --java "$OUT/gen"
+  -o "$OUT/unsigned.apk"
+)
+if [[ -n "${ANDROID_VERSION_CODE:-}" ]]; then
+  LINK_ARGS+=(--version-code "$ANDROID_VERSION_CODE")
+fi
+if [[ -n "${ANDROID_VERSION_NAME:-}" ]]; then
+  LINK_ARGS+=(--version-name "$ANDROID_VERSION_NAME")
+fi
+"$BUILD_TOOLS/aapt2" link "${LINK_ARGS[@]}" "$OUT/res.zip"
 
 echo "[3/6] Compiling Java sources..."
 javac \
@@ -68,20 +77,50 @@ echo "[5/6] Packaging and aligning APK..."
 (cd "$OUT/dex" && zip -q -j "$OUT/unsigned.apk" classes.dex)
 "$BUILD_TOOLS/zipalign" -f 4 "$OUT/unsigned.apk" "$OUT/aligned.apk"
 
-KEYSTORE="$OUT/debug.keystore"
-if [[ ! -f "$KEYSTORE" ]]; then
-  keytool -genkeypair -v -keystore "$KEYSTORE" \
-    -storepass android -alias androiddebugkey -keypass android \
-    -keyalg RSA -keysize 2048 -validity 10000 \
-    -dname "CN=PhoneMic Debug,O=PhoneMic,C=US" >/dev/null 2>&1
+DATA_HOME="${XDG_DATA_HOME:-$HOME/.local/share}"
+LOCAL_ENV="$DATA_HOME/phonemic/keystore.env"
+LOCAL_KS="$DATA_HOME/phonemic/phonemic-release.keystore"
+
+if [[ -z "${ANDROID_KEYSTORE_PATH:-}" && -f "$LOCAL_ENV" ]]; then
+  set -a
+  # shellcheck source=/dev/null
+  source "$LOCAL_ENV"
+  set +a
+elif [[ -z "${ANDROID_KEYSTORE_PATH:-}" && -f "$LOCAL_KS" ]]; then
+  ANDROID_KEYSTORE_PATH="$LOCAL_KS"
 fi
 
-echo "[6/6] Signing APK..."
+if [[ -n "${ANDROID_KEYSTORE_PATH:-}" ]]; then
+  KEYSTORE="$ANDROID_KEYSTORE_PATH"
+  KS_PASS="${ANDROID_KEYSTORE_PASSWORD:?ANDROID_KEYSTORE_PASSWORD must be set when ANDROID_KEYSTORE_PATH is used}"
+  KS_ALIAS="${ANDROID_KEY_ALIAS:-phonemic}"
+  KEY_PASS="${ANDROID_KEY_PASSWORD:-$KS_PASS}"
+  SIGNING_MODE="release ($KEYSTORE)"
+else
+  ANDROID_USER_DIR="${ANDROID_USER_HOME:-$HOME/.android}"
+  mkdir -p "$ANDROID_USER_DIR"
+  KEYSTORE="$ANDROID_USER_DIR/debug.keystore"
+  KS_PASS="android"
+  KS_ALIAS="androiddebugkey"
+  KEY_PASS="android"
+  SIGNING_MODE="debug ($KEYSTORE)"
+  if [[ ! -f "$KEYSTORE" ]]; then
+    keytool -genkeypair -noprompt -keystore "$KEYSTORE" \
+      -storepass "$KS_PASS" -alias "$KS_ALIAS" -keypass "$KEY_PASS" \
+      -keyalg RSA -keysize 2048 -validity 10000 \
+      -dname "CN=Android Debug,O=Android,C=US" >/dev/null 2>&1
+  fi
+fi
+
+echo "[6/6] Signing APK ($SIGNING_MODE)..."
+rm -f "$APK_OUT" "$APK_OUT.idsig"
 "$BUILD_TOOLS/apksigner" sign \
   --ks "$KEYSTORE" \
-  --ks-pass pass:android \
-  --key-pass pass:android \
-  --out "$DIR/phonemic-debug.apk" \
+  --ks-key-alias "$KS_ALIAS" \
+  --ks-pass "pass:$KS_PASS" \
+  --key-pass "pass:$KEY_PASS" \
+  --out "$APK_OUT" \
   "$OUT/aligned.apk"
 
-echo "APK built successfully: $DIR/phonemic-debug.apk"
+"$BUILD_TOOLS/apksigner" verify --print-certs "$APK_OUT" | grep -E "Signer #1 certificate (DN|SHA-256 digest)"
+echo "APK built successfully: $APK_OUT"

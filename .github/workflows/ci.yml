@@ -36,7 +36,18 @@ jobs:
         uses: actions/checkout@v4
 
       - name: Build Android APK
+        env:
+          ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
         run: |
+          KEYSTORE_FILE="${RUNNER_TEMP}/phonemic-release.keystore"
+          if [[ -n "${ANDROID_KEYSTORE_BASE64:-}" ]]; then
+            trap 'rm -f "$KEYSTORE_FILE"' EXIT
+            printf '%s' "$ANDROID_KEYSTORE_BASE64" | base64 -d > "$KEYSTORE_FILE"
+            export ANDROID_KEYSTORE_PATH="$KEYSTORE_FILE"
+          fi
           chmod +x android/build.sh
           ./android/build.sh
 
@@ -44,4 +55,4 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: phonemic-android-apk
-          path: android/phonemic-debug.apk
+          path: android/phonemic.apk

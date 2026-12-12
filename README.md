@@ -37,6 +37,6 @@ When the server starts, **`PhoneMic (Virtual Microphone)`** appears automaticall
 - **Native Android App (screen-off background streaming):**
   ```bash
   cd android && ./build.sh
-  adb install -r phonemic-debug.apk
+  adb install -r phonemic.apk
   ```
   Connect to `<PC_IP>:5555` (Wi-Fi UDP) or tap **Use USB Cable (127.0.0.1)** after enabling the ADB tunnel.

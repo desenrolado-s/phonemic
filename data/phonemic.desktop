@@ -9,5 +9,5 @@ Terminal=false
 Categories=AudioVideo;Audio;
 StartupWMClass=org.phonemic.app
 Keywords=microphone;mic;phone;audio;pipewire;
-X-AppImage-Version=0.1.2
+X-AppImage-Version=0.1.3
 X-AppImage-Arch=x86_64
