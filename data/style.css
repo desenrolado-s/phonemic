@@ -1,13 +1,27 @@
 window {
   background-color: #111318;
+  background-image: none;
   color: #e6e9ef;
 }
 
 headerbar {
   background-color: #161920;
+  background-image: none;
+  color: #f3f5f9;
   border-bottom: 1px solid #262b36;
+  box-shadow: none;
   min-height: 48px;
   padding: 4px 10px;
+}
+
+headerbar windowcontrols button {
+  color: #cbd5e1;
+  background-color: transparent;
+  background-image: none;
+}
+
+headerbar windowcontrols button:hover {
+  background-color: #262b36;
 }
 
 .app-title {
@@ -104,17 +118,37 @@ headerbar {
   color: #93c5fd;
 }
 
+button.subtle-btn,
 .subtle-btn {
   background-color: #222733;
+  background-image: none;
   color: #e6e9ef;
   border: 1px solid #303747;
   border-radius: 8px;
   padding: 6px 12px;
   font-weight: 600;
+  box-shadow: none;
 }
 
+button.subtle-btn:hover,
 .subtle-btn:hover {
   background-color: #2b3242;
+  background-image: none;
+}
+
+dropdown > button {
+  background-color: #0e1015;
+  background-image: none;
+  color: #e6e9ef;
+  border: 1px solid #303747;
+  border-radius: 8px;
+  padding: 6px 10px;
+  box-shadow: none;
+}
+
+dropdown > button:hover {
+  background-color: #181c26;
+  background-image: none;
 }
 
 .hint-label {
@@ -165,21 +199,28 @@ headerbar {
   border: 2px solid #3b82f6;
 }
 
+togglebutton.mute-btn,
 .mute-btn {
   background-color: #222733;
+  background-image: none;
   color: #e6e9ef;
   border: 1px solid #313848;
   border-radius: 10px;
   padding: 10px 14px;
   font-weight: 700;
+  box-shadow: none;
 }
 
+togglebutton.mute-btn:hover,
 .mute-btn:hover {
   background-color: #2b3140;
+  background-image: none;
 }
 
+togglebutton.mute-btn:checked,
 .mute-btn:checked {
-  background-color: rgba(239, 68, 68, 0.2);
+  background-color: rgba(239, 68, 68, 0.22);
+  background-image: none;
   color: #fca5a5;
   border-color: #ef4444;
 }

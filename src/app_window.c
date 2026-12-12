@@ -541,6 +541,11 @@ static gboolean on_window_close_request(GtkWindow *win, gpointer user_data) {
 }
 
 GtkWindow *phonemic_window_create(GtkApplication *app) {
+    GtkSettings *settings = gtk_settings_get_default();
+    if (settings) {
+        g_object_set(settings, "gtk-application-prefer-dark-theme", TRUE, NULL);
+    }
+
     GtkCssProvider *css = gtk_css_provider_new();
     gtk_css_provider_load_from_resource(css, "/org/phonemic/app/style.css");
     gtk_style_context_add_provider_for_display(
